@@ -1408,3 +1408,40 @@ footer small {
 .countdown-credit { margin: 2px 0; }
 .countdown-stop { justify-content: center; min-height: 44px; padding: 4px 14px; }
 @media (max-height: 650px) { .countdown-active .countdown-panel { padding-top: 10px; } }
+
+/* Compact measurement assistant: one thumbnail, three independently derived states. */
+.compact-assistant { order: 0; flex-shrink: 0; text-align: left; min-width: 0; padding: 12px; border: 1px solid #382a30; background: #151216; border-radius: 14px; }
+.compact-main { display: grid; grid-template-columns: 82px minmax(0,1fr); gap: 12px; align-items: center; }
+.compact-preview { width: 82px; height: 82px; }
+.compact-preview .preview-target { inset: 13px; border: 1.5px dashed #ffffffbb; }
+.compact-preview[data-tone="good"] .preview-target { border: 1.5px solid #58d5a4; }
+.compact-preview[data-tone="warning"] .preview-target { border-color: #ffbd72; }
+.compact-preview-mark { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; color: #f5f5f5; background: #19151b; border: 1px solid #ffffff40; }
+.compact-preview[data-tone="good"] .compact-preview-mark { color: #58d5a4; }
+.compact-statuses { min-width: 0; }
+.compact-kicker { display: block; font-size: 9px; letter-spacing: .1em; color: #ff7181; margin-bottom: 5px; }
+.compact-statuses dl { display: grid; gap: 5px; margin: 0; }
+.compact-status-row { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0,1.15fr); align-items: start; gap: 6px; font-size: 12px; line-height: 1.35; }
+.compact-status-row dt, .compact-status-row dd { display: flex; align-items: flex-start; gap: 4px; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.compact-status-row dt { color: #b5adb2; }
+.compact-status-row dd { color: #d0c7cd; font-weight: 550; }
+.compact-status-row svg { flex-shrink: 0; margin-top: 1px; }
+.compact-status-row[data-tone="good"] dd { color: #58d5a4; }
+.compact-status-row[data-tone="working"] dd { color: #ffb0b8; }
+.compact-status-row[data-tone="warning"] dd { color: #ffbd72; }
+.compact-instruction { border-top: 1px solid #382a30; margin-top: 10px; padding-top: 9px; display: grid; gap: 3px; }
+.compact-instruction strong { font-size: 14px; line-height: 1.35; color: #f5f5f5; }
+.compact-instruction p { font-size: 12px; color: #b5adb2; line-height: 1.45; margin: 0; }
+.compact-assistant[data-tone="good"] { border-color: #315447; }
+.compact-assistant[data-tone="good"] .compact-instruction strong { color: #58d5a4; }
+.compact-assistant[data-tone="warning"] .compact-instruction strong { color: #ffbd72; }
+.compact-help { text-align: left; margin: 10px 0; }
+.compact-help summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 8px 0; }
+.countdown-panel[hidden] { display: none !important; }
+.countdown-active .compact-assistant { padding: 10px 12px; }
+.countdown-active .compact-preview { width: 70px; height: 70px; }
+.countdown-active .compact-main { grid-template-columns: 70px minmax(0,1fr); }
+.countdown-active .compact-instruction { margin-top: 7px; padding-top: 7px; }
+/* The countdown itself repeats the locked instruction; keep only one title visible. */
+.countdown-active .compact-assistant[data-tone="good"] .compact-instruction { display: none; }
+@media (max-width: 350px) { .compact-main { grid-template-columns: 64px minmax(0,1fr); gap: 8px; } .compact-preview { width: 64px; height: 64px; } .compact-status-row { font-size: 11px; } .compact-status-row dt svg { display: none; } }

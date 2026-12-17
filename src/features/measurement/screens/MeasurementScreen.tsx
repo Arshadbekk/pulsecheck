@@ -1,15 +1,14 @@
 'use client';
-import type { Translator } from '@/lib/i18n';
+import type { Key, Translator } from '@/lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Heart, Info, RefreshCw } from 'lucide-react';
-import type { Key } from '@/lib/i18n';
 import type { Measurement } from '../useMeasurement';
 import { Optical } from '@/components/OpticalRing';
 import { Wave } from '@/components/Waveform';
 import { PlacementGuide } from '../PlacementGuide';
-import { placementState } from '../placement';
+import { CompactAssistant } from '../CompactAssistant';
+import { compactStatus } from '../compactStatus';
 import { cameraRank } from '@/lib/camera';
-import { getGuidance } from '../guidance';
 import { APP_VERSION } from '@/lib/version';
 export function MeasurementScreen({ t, m }: {
     t: Translator;
@@ -17,8 +16,7 @@ export function MeasurementScreen({ t, m }: {
 }) {
     const [manualCamera, setManualCamera] = useState(false);
     const a = m.analysis;
-    const { status, hint } = getGuidance(m, t);
-    const locked = m.phase === 'measuring' && a?.ok === true && m.reason === 'good' && m.feedback?.contact === true;
+    const locked = m.phase === 'measuring' && a?.ok === true && m.reason === 'good' && m.feedback?.contact === true && !m.feedback.issue && m.previewReady && m.lightStage === 'ready';
     const measuring = m.phase === 'measuring';
     const countdownArea = useRef<HTMLDivElement>(null);
     const focusedThisMeasurement = useRef(false);
@@ -38,7 +36,7 @@ export function MeasurementScreen({ t, m }: {
         return () => cancelAnimationFrame(frame);
     }, [measuring, locked]);
     const checkingPreview = m.lightStage !== 'ready';
-    const placement = placementState({ issue: m.feedback?.issue, contact: m.feedback?.contact, stableSeconds: m.feedback?.stableSeconds, reason: m.reason, locked });
+    const status = compactStatus({ ...m, locked });
     const preferred = m.devices.find(d => cameraRank(d.label) === 100 && d.deviceId !== m.selected);
     return (<section className="focus measuring">
 
@@ -49,48 +47,20 @@ export function MeasurementScreen({ t, m }: {
 
     <h2>{t(m.phase as Key)}</h2>
 
-    <div className="live-coach" role="status" aria-live="polite">
-      <div className="coach-status">
-        <span className={locked ? 'coach-indicator ready' : 'coach-indicator'}/>
-        <strong>{m.reason === 'recovering' ? status : checkingPreview ? t(m.lightStage === 'starting' ? 'flashStarting' : m.previewReady ? 'previewReady' : 'previewChecking') : m.phase === 'initializing' ? t('initializing') : status}</strong>
-      </div>
-      <p>{m.reason === 'recovering' ? hint : checkingPreview ? t(m.previewReady ? 'previewInstruction' : 'previewAwait') : m.phase === 'initializing' ? t('cameraHelp') : hint}</p>
-    </div>
-
     <div ref={countdownArea} className={`measurement-stack${measuring ? ' countdown-active' : ''}`} data-testid="measurement-stack">
-    <div className="acquisition-panel">
-
-      <div className="preview-frame">
-        <video ref={m.video} muted playsInline autoPlay aria-label={t('previewLabel')}/>
-        <div className="preview-target" aria-hidden="true"/>
-        {!m.previewReady && <span className="preview-empty">{t('previewEmpty')}</span>}
-      </div>
-
-      <div className="acquisition-copy">
-        <span className="micro">{t('previewLabel')}</span>
-        <strong>
-          {checkingPreview ? t(m.previewReady ? 'previewReady' : 'previewChecking') : m.feedback?.contact ? (m.feedback.stableSeconds >= 2 ? t('contactReady') : t('contactCandidate')) : t('contactSearch')}
-        </strong>
-        <div className="contact-track" aria-hidden="true">
-          <span style={{ width: `${m.feedback?.contact ? Math.min(100, m.feedback.stableSeconds / 2 * 100) : 0}%` }}/>
-        </div>
-        <span className="fine">{t('opticalStrength')}</span>
-        <span className="fine">{t('previewPrivate')}</span>
-      </div>
-
-    </div>
+    <CompactAssistant t={t} status={status} video={m.video} previewReady={m.previewReady}/>
 
     <div className="measurement-setup">
     {checkingPreview && <div className="preview-controls">
       <button className="primary full" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(true)}>{t(m.lightStage === 'starting' ? 'flashStarting' : 'enableFlash')}</button>
       <button className="back" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(false)}>{t('skipFlash')}</button>
     </div>}
-    {!checkingPreview && m.phase !== 'initializing' && <PlacementGuide t={t} state={placement}/>}
+    {!measuring && !checkingPreview && m.phase !== 'initializing' && <details className="compact-help"><summary>{t('compactHow')}</summary><PlacementGuide t={t} setup /></details>}
     {!checkingPreview && <div className="motion-status fine">{t(m.motionState === 'active' ? 'motionActive' : m.motionState === 'waiting' ? 'motionWaiting' : 'motionOpticalOnly')}</div>}
     {!checkingPreview && preferred && m.phase !== 'measuring' && <button className="secondary full preferred-camera" onClick={() => void m.start(preferred.deviceId)}>{t('placeMainCamera')}</button>}
 
     </div>
-    <div className="countdown-panel" data-testid="countdown-panel">
+    <div className="countdown-panel" data-testid="countdown-panel" hidden={!measuring}>
       {measuring && <div className="countdown-message" role="status">
         <span className={`countdown-label${locked ? ' confirmed' : ''}`}><i className={locked ? 'dot' : 'dot weak'}/>{t(locked ? 'placeLocked' : 'countdownPaused')}</span>
         <h3>{t(locked ? 'countdownHold' : 'countdownWait')}</h3>

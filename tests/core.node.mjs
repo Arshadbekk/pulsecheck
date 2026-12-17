@@ -278,3 +278,41 @@ test('placement guide does not label contact as a confirmed pulse', () => {
     assert.equal(placementState({ reason: 'good', contact: true, locked: true }), 'locked');
     assert.equal(placementState({ reason: 'good', contact: false, locked: true }), 'cover');
 });
+
+import { compactStatus } from '../src/features/measurement/compactStatus.ts';
+const display = { previewReady: true, lightStage: 'ready', phase: 'positioning', reason: 'collecting', locked: false };
+const contact = { contact: true, issue: null, stableSeconds: 3 };
+test('compact assistant separates stable contact from confirmed pulse', () => {
+    const s = compactStatus({ ...display, feedback: contact });
+    assert.equal(s.finger.tone, 'good');
+    assert.equal(s.light.tone, 'good');
+    assert.equal(s.signal.tone, 'working');
+});
+test('compact assistant waits for camera and torch before suggesting contact', () => {
+    assert.equal(compactStatus({ ...display, previewReady: false, feedback: contact }).finger.tone, 'idle');
+    assert.equal(compactStatus({ ...display, lightStage: 'starting', feedback: contact }).light.text, 'compactCalibrating');
+});
+test('compact assistant displays calibration and optical warnings', () => {
+    for (const [issue, expected] of [['exposure','compactCalibrating'], ['light','compactDark'], ['clipped','compactBright']]) {
+        const s = compactStatus({ ...display, feedback: { ...contact, contact: false, issue } });
+        assert.equal(s.light.text, expected);
+        assert.notEqual(s.signal.tone, 'good');
+    }
+});
+test('compact assistant confirms only the actual measuring lock', () => {
+    assert.equal(compactStatus({ ...display, feedback: contact, locked: true }).signal.tone, 'working');
+    const s = compactStatus({ ...display, phase: 'measuring', reason: 'good', feedback: contact, locked: true });
+    assert.equal(s.signal.text, 'compactLocked');
+    assert.equal(s.signal.tone, 'good');
+});
+test('compact assistant never shows locked during motion or camera recovery', () => {
+    const live = { ...display, phase: 'measuring', reason: 'good', locked: true };
+    const s = compactStatus({ ...live, feedback: { ...contact, issue: 'motion', contact: false } });
+    assert.equal(s.signal.text, 'compactPaused');
+    assert.equal(s.finger.tone, 'warning');
+    assert.notEqual(compactStatus({ ...live, feedback: contact, reason: 'recovering' }).signal.tone, 'good');
+});
+test('compact assistant reports weak and verifying pulse separately', () => {
+    assert.equal(compactStatus({ ...display, reason: 'periodicity', feedback: contact }).signal.text, 'compactWeak');
+    assert.equal(compactStatus({ ...display, phase: 'stabilizing', feedback: contact }).signal.text, 'compactVerifying');
+});

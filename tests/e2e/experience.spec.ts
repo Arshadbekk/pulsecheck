@@ -130,8 +130,13 @@ test('signal lock brings the countdown and live preview into view once', async (
     });
     await begin(page);
     await page.getByRole('button', { name: 'Continue without flashlight (test only)' }).click();
+    const assistant = page.getByTestId('compact-assistant');
+    await expect(assistant).toBeVisible();
+    await expect(assistant.locator('dt')).toHaveCount(3);
     const panel = page.getByTestId('countdown-panel');
     await expect(panel.getByRole('heading', { name: 'Hold still.' })).toBeVisible({ timeout: 25000 });
+    await expect(assistant.locator('dd').last()).toHaveText('Locked');
+    await expect(page.locator('.compact-help')).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => Reflect.get(window, 'countdownScrolls'))).toBe(1);
     await expect(panel).toBeInViewport({ ratio: 0.75 });
     await expect(page.locator('video[aria-label]')).toBeInViewport();

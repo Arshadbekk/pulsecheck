@@ -200,3 +200,11 @@ For real-device evaluation, compare simultaneous readings with a suitable refere
 ### Countdown focus (v1.4.5)
 
 When a valid optical signal locks, the measurement view scrolls to the countdown once per acquisition run. The actual camera preview stays mounted and immediately above the timer. The countdown is still driven by accepted optical samples, not wall-clock time; brief signal loss can pause progress and a reset requires reacquisition. Reduced-motion preferences are respected.
+
+### Compact live assistant (v1.4.6)
+
+The measurement view combines the live camera thumbnail, a circular positioning target, and three separate statuses: finger contact, light calibration and pulse signal. The full schematic remains on the setup screen and is available under **How to place your finger** before the timer starts. The live video stays mounted through lock and reacquisition. The thumbnail is real camera data; the overlay is only a visual guide, not a detector of physical lens location or finger pressure.
+
+Stable-looking contact is not a confirmed pulse. The light status reflects accepted optical frames and their recent stability, not an independent light sensor or a guarantee that the torch is on. A signal is shown as locked only when the existing measuring phase, validation result and current contact agree. The timer appears when measurement begins, scrolls into view with the compact assistant, and retains its accepted-sample timing. During a reset, the user returns to acquisition guidance; no time is credited for invalid frames. No signal-engine, camera-selection, motion-threshold or measurement-duration changes were made.
+
+The status mapping and translations are type-checked independently. Six core regression tests cover startup, contact versus lock, calibration, optical warnings, weak signals and motion/recovery. The browser countdown test also checks the compact assistant. Physical-device layout and browser tests still need to be run.
