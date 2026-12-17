@@ -1,5 +1,5 @@
 /* Caches only public same-origin shell/assets; never receives camera data. */
-const VERSION='pulsecheck-v1.4.4';
+const VERSION='pulsecheck-v1.4.5';
 const STATIC=['/','/manifest.webmanifest','/icons/icon.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/apple.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const c=await caches.open(VERSION);await c.addAll(STATIC);const html=await (await c.match('/')).text();const paths=[...html.matchAll(/(?:src|href)="([^" ]+\/_next\/static\/[^" ]+|\/_next\/static\/[^" ]+)"/g)].map(m=>m[1].replace(/&amp;/g,'&'));await Promise.allSettled([...new Set(paths)].map(p=>c.add(p)));await self.skipWaiting();})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('pulsecheck-')&&k!==VERSION)await caches.delete(k);await self.clients.claim();})()));

@@ -1,4 +1,12 @@
 export const en = {
+    countdownHold: "Hold still.",
+    countdownHint: "Keep your finger in this position until the timer finishes.",
+    countdownPaused: "Signal needs attention",
+    countdownWait: "Keep your finger steady.",
+    countdownPauseHint: "Follow the placement guide if needed. The timer only advances with usable signal.",
+    countdownSeconds: "SEC LEFT",
+    countdownCredit: "30 seconds of accepted signal required.",
+    countdownStop: "Stop measurement",
     placeCover: "Cover the lens and flash",
     placeCoverHint: "Use the pad of your index finger. Find the active rear lens using the live preview; gently cover it and the nearby flash together.",
     placeAdjust: "Adjust your fingertip slightly",

@@ -114,3 +114,31 @@ test('stalled video callbacks fall back to the current video timeline', async ({
     await expect(page.locator('video[aria-label]')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Estimated pulse rate' })).toBeVisible({ timeout: 55000 });
 });
+
+// The countdown should take focus exactly once after a real acquisition lock.
+test('signal lock brings the countdown and live preview into view once', async ({ page }) => {
+    await opticalMock(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+        const original = Element.prototype.scrollIntoView;
+        let count = 0;
+        Object.defineProperty(window, 'countdownScrolls', { get: () => count });
+        Element.prototype.scrollIntoView = function (options) {
+            if (this.getAttribute('data-testid') === 'measurement-stack') count++;
+            original.call(this, options);
+        };
+    });
+    await begin(page);
+    await page.getByRole('button', { name: 'Continue without flashlight (test only)' }).click();
+    const panel = page.getByTestId('countdown-panel');
+    await expect(panel.getByRole('heading', { name: 'Hold still.' })).toBeVisible({ timeout: 25000 });
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, 'countdownScrolls'))).toBe(1);
+    await expect(panel).toBeInViewport({ ratio: 0.75 });
+    await expect(page.locator('video[aria-label]')).toBeInViewport();
+    const digits = panel.locator('.ring-content strong');
+    const before = Number(await digits.textContent());
+    await expect.poll(async () => Number(await digits.textContent()), { timeout: 8000 }).toBeLessThan(before);
+    expect(await page.evaluate(() => Reflect.get(window, 'countdownScrolls'))).toBe(1);
+    await panel.getByRole('button', { name: 'Stop measurement' }).click();
+    await expect(page.getByRole('heading', { name: 'Measurement cancelled' })).toBeVisible();
+});

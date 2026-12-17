@@ -196,3 +196,7 @@ To replay a private diagnostic export locally, run `npm run diagnostics:replay -
 References: [Prospective smartphone PPG validation](https://doi.org/10.1038/s43856-022-00102-x), [DeviceMotionEvent](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent), [Device motion permission](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent/requestPermission_static).
 
 For real-device evaluation, compare simultaneous readings with a suitable reference monitor across repeated sessions, record unsuccessful attempts and time to lock, and report error and coverage separately. Do not commit personal exports.
+
+### Countdown focus (v1.4.5)
+
+When a valid optical signal locks, the measurement view scrolls to the countdown once per acquisition run. The actual camera preview stays mounted and immediately above the timer. The countdown is still driven by accepted optical samples, not wall-clock time; brief signal loss can pause progress and a reset requires reacquisition. Reduced-motion preferences are respected.

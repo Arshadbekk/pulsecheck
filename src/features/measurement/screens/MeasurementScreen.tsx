@@ -1,6 +1,6 @@
 'use client';
 import type { Translator } from '@/lib/i18n';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Heart, Info, RefreshCw } from 'lucide-react';
 import type { Key } from '@/lib/i18n';
 import type { Measurement } from '../useMeasurement';
@@ -19,6 +19,24 @@ export function MeasurementScreen({ t, m }: {
     const a = m.analysis;
     const { status, hint } = getGuidance(m, t);
     const locked = m.phase === 'measuring' && a?.ok === true && m.reason === 'good' && m.feedback?.contact === true;
+    const measuring = m.phase === 'measuring';
+    const countdownArea = useRef<HTMLDivElement>(null);
+    const focusedThisMeasurement = useRef(false);
+    // Focus only once per measurement run, not on each frame or countdown tick.
+    useEffect(() => {
+        if (!measuring) {
+            focusedThisMeasurement.current = false;
+            return;
+        }
+        if (!locked || focusedThisMeasurement.current) return;
+        const frame = requestAnimationFrame(() => {
+            if (!countdownArea.current) return;
+            focusedThisMeasurement.current = true;
+            const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            countdownArea.current.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [measuring, locked]);
     const checkingPreview = m.lightStage !== 'ready';
     const placement = placementState({ issue: m.feedback?.issue, contact: m.feedback?.contact, stableSeconds: m.feedback?.stableSeconds, reason: m.reason, locked });
     const preferred = m.devices.find(d => cameraRank(d.label) === 100 && d.deviceId !== m.selected);
@@ -39,6 +57,7 @@ export function MeasurementScreen({ t, m }: {
       <p>{m.reason === 'recovering' ? hint : checkingPreview ? t(m.previewReady ? 'previewInstruction' : 'previewAwait') : m.phase === 'initializing' ? t('cameraHelp') : hint}</p>
     </div>
 
+    <div ref={countdownArea} className={`measurement-stack${measuring ? ' countdown-active' : ''}`} data-testid="measurement-stack">
     <div className="acquisition-panel">
 
       <div className="preview-frame">
@@ -61,6 +80,7 @@ export function MeasurementScreen({ t, m }: {
 
     </div>
 
+    <div className="measurement-setup">
     {checkingPreview && <div className="preview-controls">
       <button className="primary full" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(true)}>{t(m.lightStage === 'starting' ? 'flashStarting' : 'enableFlash')}</button>
       <button className="back" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(false)}>{t('skipFlash')}</button>
@@ -69,11 +89,18 @@ export function MeasurementScreen({ t, m }: {
     {!checkingPreview && <div className="motion-status fine">{t(m.motionState === 'active' ? 'motionActive' : m.motionState === 'waiting' ? 'motionWaiting' : 'motionOpticalOnly')}</div>}
     {!checkingPreview && preferred && m.phase !== 'measuring' && <button className="secondary full preferred-camera" onClick={() => void m.start(preferred.deviceId)}>{t('placeMainCamera')}</button>}
 
+    </div>
+    <div className="countdown-panel" data-testid="countdown-panel">
+      {measuring && <div className="countdown-message" role="status">
+        <span className={`countdown-label${locked ? ' confirmed' : ''}`}><i className={locked ? 'dot' : 'dot weak'}/>{t(locked ? 'placeLocked' : 'countdownPaused')}</span>
+        <h3>{t(locked ? 'countdownHold' : 'countdownWait')}</h3>
+        <p>{t(locked ? 'countdownHint' : 'countdownPauseHint')}</p>
+      </div>}
     <Optical progress={m.elapsed / 30} active={locked}>
       <div className="ring-content">
         <Heart size={26} strokeWidth={1.4} className="ring-heart"/>
-        <strong>{m.phase === 'measuring' ? String(30 - m.elapsed).padStart(2, '0') : '—'}</strong>
-        <span>{m.phase === 'measuring' ? 'SEC' : 'OPTICAL'}</span>
+        <strong>{measuring ? String(Math.max(0, 30 - m.elapsed)).padStart(2, '0') : '—'}</strong>
+        <span>{measuring ? t('countdownSeconds') : 'OPTICAL'}</span>
       </div>
     </Optical>
 
@@ -82,6 +109,13 @@ export function MeasurementScreen({ t, m }: {
         <strong>{a.bpm}</strong>
         <span>BPM · {t('live')}</span>
       </> : <span>{checkingPreview ? t('previewAwait') : m.phase === 'interrupted' ? t('reacquiring') : t('analyzing')}</span>}
+    </div>
+
+    {measuring && <>
+      <p className="fine countdown-credit">{t('countdownCredit')}</p>
+      <button className="back countdown-stop" onClick={m.cancel}>{t('countdownStop')}</button>
+    </>}
+    </div>
     </div>
 
     <Wave data={locked ? a?.waveform : m.feedback?.trace} peaks={locked ? a?.peaks : []} label={locked ? t('wave') : t('rawOptical')}/>

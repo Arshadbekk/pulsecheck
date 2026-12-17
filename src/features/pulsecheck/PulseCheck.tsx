@@ -67,6 +67,11 @@ export default function PulseCheck() {
     useEffect(() => {
         if (isActive) window.scrollTo({ top: 0, behavior: 'instant' });
     }, [isActive]);
+    // The user may be scrolled to the countdown when the result replaces it.
+    useEffect(() => {
+        if (m.phase === 'completed' || m.phase === 'failed' || m.phase === 'cancelled')
+            window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [m.phase]);
     const onBack = () => navigate('home');
     // Keep the actual video mounted in the visible measurement panel.
     return <MotionConfig reducedMotion="user">

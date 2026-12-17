@@ -1388,3 +1388,23 @@ footer small {
 .motion-status { margin: 4px 0 8px; }
 .preferred-camera { margin-bottom: 10px; }
 @media (min-width: 600px) { .placement-card { grid-template-columns: 44% 56%; align-items: center; } .placement-illustration { height: 100%; min-height: 140px; } }
+
+/* Countdown focus: preserve the mounted camera and keep it adjacent to the timer. */
+.measurement-stack { display: flex; flex-direction: column; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+.measurement-stack .acquisition-panel { order: 0; flex-shrink: 0; }
+.measurement-setup { order: 1; min-width: 0; }
+.countdown-panel { order: 2; min-width: 0; }
+.countdown-active .countdown-panel { order: 1; margin-top: 12px; padding: 16px 12px 10px; border: 1px solid #59313b; border-radius: 16px; background: #151216; }
+.countdown-active .measurement-setup { order: 2; }
+.countdown-message { display: grid; justify-items: center; gap: 4px; }
+.countdown-label { display: inline-flex; align-items: center; gap: 7px; color: var(--warn); font-size: 12px; font-weight: 600; }
+.countdown-label.confirmed { color: var(--accent); }
+.countdown-message h3 { font: 650 clamp(24px, 6vw, 30px)/1.15 var(--display); margin: 3px 0; }
+.countdown-message p { font-size: 13px; color: var(--muted); margin: 0; max-width: 300px; line-height: 1.45; }
+.countdown-active .optical { width: min(58vw, 235px, 29vh); margin: 8px auto 0; }
+.countdown-active .ring-content strong { font-size: clamp(48px, 13vw, 76px); }
+.countdown-active .ring-content > span { letter-spacing: .12em; }
+.countdown-active .live-estimate { margin: 0; }
+.countdown-credit { margin: 2px 0; }
+.countdown-stop { justify-content: center; min-height: 44px; padding: 4px 14px; }
+@media (max-height: 650px) { .countdown-active .countdown-panel { padding-top: 10px; } }
