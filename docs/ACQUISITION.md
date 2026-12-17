@@ -17,3 +17,7 @@ Actual iPhone torch behavior, label mappings, browser frame cadence, motion tole
 ## Camera interruption recovery
 
 The live video element remains mounted and is visible inside the measurement panel. On iOS, the initial rear camera is retained when it has usable torch control, reducing disruptive camera switching. An explicit camera switch still works. A frame watchdog changes to video-timeline polling after 1.5 seconds without a fresh frame, attempts playback recovery after 3.5 seconds, and reopens the capture after 8 seconds. A genuinely ended track can trigger an immediate reopen. At most two automatic reopens are allowed within the original 100-second session deadline. Reopening resets measurement progress, and no stalled time is credited toward the 30 seconds of accepted data. Backgrounding and cancellation still release the stream. This is a compatibility hotfix, not a verified iPhone accuracy improvement. Diagnostics record the latest camera event and reopen count.
+
+## iOS staged startup (1.4.2)
+
+Minimal camera constraints, a single initial stream, preview confirmation before manual torch activation, a 1.2-second post-torch settling window, then the original acquisition gate. The preview gate uses multiple advancing video timestamps; it is not a guarantee of real optical pulsatility. The independent `/camera-test.html` page has no React or PPG processing and records numeric and lifecycle metadata only.

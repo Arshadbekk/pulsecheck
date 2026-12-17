@@ -27,9 +27,19 @@ export function cameraRank(label: string) {
 export function rankCameras<T extends CameraChoice>(devices: T[]): T[] {
     return devices.filter(d => cameraRank(d.label) >= 0).sort((a, b) => cameraRank(b.label) - cameraRank(a.label));
 }
+export function isAppleMobile(platform: string) {
+    return /iPhone|iPad|iPod|MacIntel.*touch/i.test(platform);
+}
+export function mobilePlatform() {
+    return (navigator.userAgent || "") + (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || "") ? " MacIntel touch" : "");
+}
 export async function openCamera(deviceId?: string) {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw Error('unsupported');
+    if (isAppleMobile(mobilePlatform())) {
+        // Let AVFoundation negotiate the native format before any torch constraint.
+        return navigator.mediaDevices.getUserMedia({ audio: false, video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } } });
+    }
     return navigator.mediaDevices.getUserMedia({ audio: false, video: { ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }), width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } } });
 }
 export async function torch(track: MediaStreamTrack, on: boolean): Promise<TorchStatus> {
@@ -61,7 +71,7 @@ export function retainInitialCamera(label: string, status: TorchStatus, platform
     return /iPhone|iPad|iPod|MacIntel.*touch/i.test(platform) && cameraRank(label) > 0 && status !== 'unavailable';
 }
 export async function selectCamera(id: string | undefined, alive: () => boolean, onStream: (s: MediaStream | null) => void, prepare: (s: MediaStream) => Promise<void> = async () => {
-}) {
+}, deferTorch = false) {
     let s: MediaStream | null = null;
     let devices: MediaDeviceInfo[] = [];
     const close = () => {
@@ -87,7 +97,7 @@ export async function selectCamera(id: string | undefined, alive: () => boolean,
             close();
             throw Error('cancelled');
         }
-        const status = await torch(track, true);
+        const status: TorchStatus = deferTorch ? "unavailable" : await torch(track, true);
         if (!alive()) {
             close();
             throw Error('cancelled');
@@ -104,7 +114,7 @@ export async function selectCamera(id: string | undefined, alive: () => boolean,
         if (!alive())
             throw Error('cancelled');
         const platform = (navigator.userAgent || '') + (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '') ? ' MacIntel touch' : '');
-        if (id || retainInitialCamera(chosen.track.label, chosen.status, platform))
+        if (id || deferTorch || retainInitialCamera(chosen.track.label, chosen.status, platform))
             return { ...chosen, devices };
         const original = chosen.track.getSettings().deviceId || devices.find(d => d.label === chosen.track.label)?.deviceId;
         const rank = cameraRank(chosen.track.label);

@@ -150,3 +150,40 @@ test('iOS keeps an initial rear camera with usable torch control', () => {
     assert.equal(retainInitialCamera('Front Camera', 'on', 'iPhone'), false);
     assert.equal(retainInitialCamera('Back Triple Camera', 'on', 'Android'), false);
 });
+
+import { shouldStopForVisibility, previewHasFrames } from '../src/lib/cameraRecovery.ts';
+import { isAppleMobile } from '../src/lib/camera.ts';
+test('permission dialog visibility does not end a request with no acquired stream', () => {
+    assert.equal(shouldStopForVisibility(true, true, false), false);
+    assert.equal(shouldStopForVisibility(true, true, true), true);
+    assert.equal(shouldStopForVisibility(true, false, true), true);
+    assert.equal(shouldStopForVisibility(false, true, true), false);
+});
+test('preview requires several fresh frames spanning real time before enabling torch', () => {
+    assert.equal(previewHasFrames(1, 2000), false);
+    assert.equal(previewHasFrames(3, 30), false);
+    assert.equal(previewHasFrames(4, 120), true);
+});
+test('iOS Chrome and Safari use staged camera startup', () => {
+    assert.equal(isAppleMobile('Mozilla iPhone CriOS'), true);
+    assert.equal(isAppleMobile('Mozilla iPhone Safari'), true);
+    assert.equal(isAppleMobile('MacIntel touch'), true);
+    assert.equal(isAppleMobile('Android Chrome'), false);
+});
+test('deferred torch selection does not apply constraints or probe another camera', async () => {
+    const oldWindow = globalThis.window;
+    const oldNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    let opens = 0, constraints = 0;
+    const track = { label: 'Back Triple Camera', kind: 'video', stop() {}, getCapabilities: () => ({ torch: true }), applyConstraints: async () => { constraints++; }, getSettings: () => ({ deviceId: 'triple' }) };
+    try {
+        globalThis.window = { isSecureContext: true };
+        Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'iPhone CriOS', mediaDevices: { enumerateDevices: async () => [{ kind: 'videoinput', label: 'Back Wide Angle Camera', deviceId: 'wide' }], getUserMedia: async (c) => { opens++; assert.deepEqual(c.video, { facingMode: { ideal: 'environment' } }); return { getTracks: () => [track], getVideoTracks: () => [track] }; } } } });
+        const chosen = await selectCamera(undefined, () => true, () => {}, async () => {}, true);
+        assert.equal(chosen.track, track);
+        assert.equal(opens, 1);
+        assert.equal(constraints, 0);
+    } finally {
+        if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
+        if (oldNavigator) Object.defineProperty(globalThis, 'navigator', oldNavigator); else delete globalThis.navigator;
+    }
+});

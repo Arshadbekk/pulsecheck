@@ -9,3 +9,12 @@ export function recoveryAction(stalledMs: number, fallbackActive: boolean, resum
     if (stalledMs >= FRAME_FALLBACK_MS && !fallbackActive) return 'fallback';
     return 'wait';
 }
+
+/** Permission sheets may obscure the page before a stream exists. Never keep an acquired stream running in a hidden page. */
+export function shouldStopForVisibility(hidden: boolean, initializing: boolean, hasStream: boolean) {
+    return hidden && (!initializing || hasStream);
+}
+/** Preview must actually advance before torch activation. */
+export function previewHasFrames(freshFrames: number, spanMs: number) {
+    return freshFrames >= 3 && spanMs >= 100;
+}

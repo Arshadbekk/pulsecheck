@@ -1,211 +1,235 @@
 
-> pulsecheck@1.4.1 test:core
+> pulsecheck@1.4.2 test:core
 > node --experimental-strip-types --test tests/core.node.mjs
 
 TAP version 13
-# (node:3407) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
+# (node:3907) ExperimentalWarning: Type Stripping is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
-# (node:3407) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///mnt/data/pulsecheck_hotfix/pulsecheck/src/lib/ppg/engine.ts is not specified and it doesn't parse as CommonJS.
+# (node:3907) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///mnt/data/pulsecheck_ios142/pulsecheck/src/features/measurement/state.ts is not specified and it doesn't parse as CommonJS.
 # Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
-# To eliminate this warning, add "type": "module" to /mnt/data/pulsecheck_hotfix/pulsecheck/package.json.
+# To eliminate this warning, add "type": "module" to /mnt/data/pulsecheck_ios142/pulsecheck/package.json.
 # Subtest: clean 45 BPM
 ok 1 - clean 45 BPM
   ---
-  duration_ms: 38.560566
+  duration_ms: 35.331406
   type: 'test'
   ...
 # Subtest: clean 60 BPM
 ok 2 - clean 60 BPM
   ---
-  duration_ms: 10.115585
+  duration_ms: 7.191147
   type: 'test'
   ...
 # Subtest: clean 72 BPM
 ok 3 - clean 72 BPM
   ---
-  duration_ms: 19.24179
+  duration_ms: 6.561058
   type: 'test'
   ...
 # Subtest: clean 90 BPM
 ok 4 - clean 90 BPM
   ---
-  duration_ms: 18.321598
+  duration_ms: 10.501757
   type: 'test'
   ...
 # Subtest: clean 120 BPM
 ok 5 - clean 120 BPM
   ---
-  duration_ms: 5.439562
+  duration_ms: 10.986593
   type: 'test'
   ...
 # Subtest: clean 150 BPM
 ok 6 - clean 150 BPM
   ---
-  duration_ms: 4.822523
+  duration_ms: 3.931365
   type: 'test'
   ...
 # Subtest: drift
 ok 7 - drift
   ---
-  duration_ms: 4.338845
+  duration_ms: 3.990123
   type: 'test'
   ...
 # Subtest: noise
 ok 8 - noise
   ---
-  duration_ms: 4.142169
+  duration_ms: 3.925285
   type: 'test'
   ...
 # Subtest: harmonics
 ok 9 - harmonics
   ---
-  duration_ms: 3.956999
+  duration_ms: 4.249495
   type: 'test'
   ...
 # Subtest: drops
 ok 10 - drops
   ---
-  duration_ms: 5.71713
+  duration_ms: 4.404112
   type: 'test'
   ...
 # Subtest: jitter
 ok 11 - jitter
   ---
-  duration_ms: 5.550839
+  duration_ms: 3.604893
   type: 'test'
   ...
 # Subtest: variable
 ok 12 - variable
   ---
-  duration_ms: 5.122556
+  duration_ms: 3.4238
   type: 'test'
   ...
 # Subtest: combined
 ok 13 - combined
   ---
-  duration_ms: 4.406927
+  duration_ms: 6.706036
   type: 'test'
   ...
 # Subtest: reject flat
 ok 14 - reject flat
   ---
-  duration_ms: 2.687918
+  duration_ms: 3.362588
   type: 'test'
   ...
 # Subtest: reject clipped
 ok 15 - reject clipped
   ---
-  duration_ms: 91.927716
+  duration_ms: 67.087599
   type: 'test'
   ...
 # Subtest: reject motion
 ok 16 - reject motion
   ---
-  duration_ms: 56.057217
+  duration_ms: 35.913062
   type: 'test'
   ...
 # Subtest: reject short
 ok 17 - reject short
   ---
-  duration_ms: 0.245219
+  duration_ms: 0.534054
   type: 'test'
   ...
 # Subtest: reject noiseOnly
 ok 18 - reject noiseOnly
   ---
-  duration_ms: 9.322646
+  duration_ms: 4.863018
   type: 'test'
   ...
 # Subtest: dark frame
 ok 19 - dark frame
   ---
-  duration_ms: 0.150026
+  duration_ms: 0.147402
   type: 'test'
   ...
 # Subtest: state machine disallows skipped completion
 ok 20 - state machine disallows skipped completion
   ---
-  duration_ms: 0.131088
+  duration_ms: 0.407164
   type: 'test'
   ...
 # Subtest: saturated red still allows a usable green/blue channel
 ok 21 - saturated red still allows a usable green/blue channel
   ---
-  duration_ms: 9.175039
+  duration_ms: 5.992025
   type: 'test'
   ...
 # Subtest: warm but less red-dominant contact is a candidate, not a result
 ok 22 - warm but less red-dominant contact is a candidate, not a result
   ---
-  duration_ms: 0.231769
+  duration_ms: 0.457289
   type: 'test'
   ...
 # Subtest: static spatial variation requests positioning, not motion
 ok 23 - static spatial variation requests positioning, not motion
   ---
-  duration_ms: 0.07956
+  duration_ms: 0.081593
   type: 'test'
   ...
 # Subtest: short rejected frame pauses credit without clearing epoch
 ok 24 - short rejected frame pauses credit without clearing epoch
   ---
-  duration_ms: 0.211489
+  duration_ms: 0.248003
   type: 'test'
   ...
 # Subtest: sustained movement resets once, then reacquires automatically
 ok 25 - sustained movement resets once, then reacquires automatically
   ---
-  duration_ms: 0.27233
+  duration_ms: 0.301465
   type: 'test'
   ...
 # Subtest: frame discontinuity requires reset and zero credit
 ok 26 - frame discontinuity requires reset and zero credit
   ---
-  duration_ms: 0.11292
+  duration_ms: 0.122334
   type: 'test'
   ...
 # Subtest: camera ranks single wide first, excludes front camera
 ok 27 - camera ranks single wide first, excludes front camera
   ---
-  duration_ms: 6.424275
+  duration_ms: 1.256493
   type: 'test'
   ...
 # Subtest: torch requested is not reported as confirmed on
 ok 28 - torch requested is not reported as confirmed on
   ---
-  duration_ms: 0.344018
+  duration_ms: 0.250027
   type: 'test'
   ...
 # Subtest: auto camera closes original before opening preferred wide
 ok 29 - auto camera closes original before opening preferred wide
   ---
-  duration_ms: 354.060306
+  duration_ms: 353.095408
   type: 'test'
   ...
 # Subtest: camera watchdog tolerates brief startup stalls
 ok 30 - camera watchdog tolerates brief startup stalls
   ---
-  duration_ms: 0.289797
+  duration_ms: 0.307013
   type: 'test'
   ...
 # Subtest: stalled video is resumed before reopening
 ok 31 - stalled video is resumed before reopening
   ---
-  duration_ms: 0.17942
+  duration_ms: 0.068733
   type: 'test'
   ...
 # Subtest: iOS keeps an initial rear camera with usable torch control
 ok 32 - iOS keeps an initial rear camera with usable torch control
   ---
-  duration_ms: 0.164608
+  duration_ms: 0.069215
   type: 'test'
   ...
-1..32
-# tests 32
+# Subtest: permission dialog visibility does not end a request with no acquired stream
+ok 33 - permission dialog visibility does not end a request with no acquired stream
+  ---
+  duration_ms: 0.058829
+  type: 'test'
+  ...
+# Subtest: preview requires several fresh frames spanning real time before enabling torch
+ok 34 - preview requires several fresh frames spanning real time before enabling torch
+  ---
+  duration_ms: 0.05283
+  type: 'test'
+  ...
+# Subtest: iOS Chrome and Safari use staged camera startup
+ok 35 - iOS Chrome and Safari use staged camera startup
+  ---
+  duration_ms: 0.047572
+  type: 'test'
+  ...
+# Subtest: deferred torch selection does not apply constraints or probe another camera
+ok 36 - deferred torch selection does not apply constraints or probe another camera
+  ---
+  duration_ms: 0.290668
+  type: 'test'
+  ...
+1..36
+# tests 36
 # suites 0
-# pass 32
+# pass 36
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 832.851494
+# duration_ms 775.992109

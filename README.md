@@ -170,3 +170,7 @@ Camera color, auto-exposure, skin, lighting, pressure and browser hardware suppo
 ---
 
 An experiment by [@arshadbekk](https://www.instagram.com/arshadbekk/). Built for curiosity, not medical use.
+
+### iPhone camera troubleshooting (v1.4.2)
+
+On iOS, PulseCheck opens a rear camera with minimal constraints and waits for advancing preview frames. Tap **Enable flashlight and measure** only after the preview is moving. The app does not start PPG analysis during this preview stage. A permission sheet alone no longer cancels an unacquired stream; acquired streams are still stopped on backgrounding. If the preview freezes, open `/camera-test.html` on the same deployed domain to isolate camera and torch behaviour, and export the event log. Use `/?diagnostics=1` to export a session event timeline, including cancelled sessions. These changes are not verified on a physical iPhone.

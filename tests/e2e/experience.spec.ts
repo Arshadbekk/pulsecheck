@@ -32,7 +32,7 @@ test('cancel pending permission', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Measurement cancelled' })).toBeVisible();
 });
-test('background interruption', async ({ page }) => {
+test('permission prompt visibility is tolerated, pagehide cancels', async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => new Promise(() => {
         }) }));
     await begin(page);
@@ -40,6 +40,8 @@ test('background interruption', async ({ page }) => {
         Object.defineProperty(document, 'hidden', { value: true, configurable: true });
         document.dispatchEvent(new Event('visibilitychange'));
     });
+    await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await expect(page.getByRole('alert')).toContainText('page was hidden');
 });
 test('language switching and local data deletion', async ({ page }) => {

@@ -8,6 +8,7 @@ import { Optical } from '@/components/OpticalRing';
 import { Wave } from '@/components/Waveform';
 import { PhoneArt } from '@/components/PhoneArt';
 import { getGuidance } from '../guidance';
+import { APP_VERSION } from '@/lib/version';
 export function MeasurementScreen({ t, m }: {
     t: Translator;
     m: Measurement;
@@ -16,11 +17,12 @@ export function MeasurementScreen({ t, m }: {
     const a = m.analysis;
     const { status, hint } = getGuidance(m, t);
     const locked = m.phase === 'measuring' && a?.ok === true && m.reason === 'good' && m.feedback?.contact === true;
+    const checkingPreview = m.lightStage !== 'ready';
     const isSearching = m.phase !== 'measuring' || !locked;
     return (<section className="focus measuring">
 
     <div className="measurement-top">
-      <span className="eyebrow"><span className="dot"/> LIVE / PPG · 1.4.1</span>
+      <span className="eyebrow"><span className="dot"/> LIVE / PPG · {APP_VERSION}</span>
       <button className="back" onClick={m.cancel}>{t('cancel')}</button>
     </div>
 
@@ -29,9 +31,9 @@ export function MeasurementScreen({ t, m }: {
     <div className="live-coach" role="status" aria-live="polite">
       <div className="coach-status">
         <span className={locked ? 'coach-indicator ready' : 'coach-indicator'}/>
-        <strong>{m.phase === 'initializing' && m.reason !== 'recovering' ? t('initializing') : status}</strong>
+        <strong>{m.reason === 'recovering' ? status : checkingPreview ? t(m.lightStage === 'starting' ? 'flashStarting' : m.previewReady ? 'previewReady' : 'previewChecking') : m.phase === 'initializing' ? t('initializing') : status}</strong>
       </div>
-      <p>{m.phase === 'initializing' && m.reason !== 'recovering' ? t('cameraHelp') : hint}</p>
+      <p>{m.reason === 'recovering' ? hint : checkingPreview ? t(m.previewReady ? 'previewInstruction' : 'previewAwait') : m.phase === 'initializing' ? t('cameraHelp') : hint}</p>
     </div>
 
     <div className="acquisition-panel">
@@ -39,13 +41,13 @@ export function MeasurementScreen({ t, m }: {
       <div className="preview-frame">
         <video ref={m.video} muted playsInline autoPlay aria-label={t('previewLabel')}/>
         <div className="preview-target" aria-hidden="true"/>
-        {!m.feedback && <span className="preview-empty">{t('previewEmpty')}</span>}
+        {!m.previewReady && <span className="preview-empty">{t('previewEmpty')}</span>}
       </div>
 
       <div className="acquisition-copy">
         <span className="micro">{t('previewLabel')}</span>
         <strong>
-          {m.feedback?.contact ? (m.feedback.stableSeconds >= 2 ? t('contactReady') : t('contactCandidate')) : t('contactSearch')}
+          {checkingPreview ? t(m.previewReady ? 'previewReady' : 'previewChecking') : m.feedback?.contact ? (m.feedback.stableSeconds >= 2 ? t('contactReady') : t('contactCandidate')) : t('contactSearch')}
         </strong>
         <div className="contact-track" aria-hidden="true">
           <span style={{ width: `${m.feedback?.contact ? Math.min(100, m.feedback.stableSeconds / 2 * 100) : 0}%` }}/>
@@ -56,7 +58,11 @@ export function MeasurementScreen({ t, m }: {
 
     </div>
 
-    {isSearching && m.phase !== 'initializing' && <details className="placement-help">
+    {checkingPreview && <div className="preview-controls">
+      <button className="primary full" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(true)}>{t(m.lightStage === 'starting' ? 'flashStarting' : 'enableFlash')}</button>
+      <button className="back" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(false)}>{t('skipFlash')}</button>
+    </div>}
+    {isSearching && !checkingPreview && m.phase !== 'initializing' && <details className="placement-help">
       <summary>{t('guideTitle')}</summary>
       <PhoneArt />
       <p>{t('positioningHelp')}</p>
@@ -80,7 +86,7 @@ export function MeasurementScreen({ t, m }: {
       {locked && a?.bpm !== null && a?.bpm !== undefined ? <>
         <strong>{a.bpm}</strong>
         <span>BPM · {t('live')}</span>
-      </> : <span>{m.phase === 'interrupted' ? t('reacquiring') : t('analyzing')}</span>}
+      </> : <span>{checkingPreview ? t('previewAwait') : m.phase === 'interrupted' ? t('reacquiring') : t('analyzing')}</span>}
     </div>
 
     <Wave data={locked ? a?.waveform : m.feedback?.trace} peaks={locked ? a?.peaks : []} label={locked ? t('wave') : t('rawOptical')}/>

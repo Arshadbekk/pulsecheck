@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { selectCamera, release, cameraError, type TorchStatus } from '../../lib/camera';
-import { recoveryAction, MAX_CAMERA_REOPENS } from '../../lib/cameraRecovery';
+import { selectCamera, release, cameraError, torch, isAppleMobile, mobilePlatform, type TorchStatus } from '../../lib/camera';
+import { recoveryAction, MAX_CAMERA_REOPENS, shouldStopForVisibility, previewHasFrames } from '../../lib/cameraRecovery';
 import { Sampler } from '../../lib/ppg/sampler';
 import { AcquisitionGate } from '../../lib/ppg/acquisition';
 import { analyze, type Analysis, type Sample } from '../../lib/ppg/engine';
@@ -23,6 +23,15 @@ export function useMeasurement() {
     const video = useRef<HTMLVideoElement>(null);
     const [cameraEvent, setCameraEvent] = useState('');
     const [cameraReopens, setCameraReopens] = useState(0);
+    const [previewReady, setPreviewReady] = useState(false);
+    const [lightStage, setLightStage] = useState<'waiting' | 'starting' | 'ready'>('ready');
+    const lightAction = useRef<(withTorch: boolean) => void>(() => {});
+    const enableLight = useCallback((withTorch = true) => lightAction.current(withTorch), []);
+    const cameraTimeline = useRef<{ ms: number; event: string }[]>([]);
+    const event = useCallback((name: string) => {
+        setCameraEvent(name);
+        cameraTimeline.current = [...cameraTimeline.current.slice(-79), { ms: Math.round(performance.now()), event: name }];
+    }, []);
     const stream = useRef<MediaStream | null>(null);
     const phaseRef = useRef<Phase>('idle');
     const generation = useRef(0);
@@ -39,6 +48,7 @@ export function useMeasurement() {
     }, []);
     const stop = useCallback(() => {
         generation.current++;
+        lightAction.current = () => {};
         cleanupFrame.current();
         cleanupFrame.current = () => {
         };
@@ -87,16 +97,20 @@ export function useMeasurement() {
         setFeedback(null);
         setTorchStatus(null);
         setCameraLabel('');
+        setPreviewReady(false);
+        const deferTorch = isAppleMobile(mobilePlatform());
+        setLightStage(deferTorch ? 'waiting' : 'ready');
         setReason(recovery ? 'recovering' : 'finger');
         setCameraReopens(recovery);
-        if (!recovery) { setCameraEvent(''); diagnostics.current = []; }
+        if (!recovery) { setCameraEvent(''); cameraTimeline.current = []; diagnostics.current = []; }
+        event('requesting-camera');
         timeout.current = setTimeout(() => {
             if (alive())
                 end('failed', 'timeout');
         }, Math.max(0, deadline - Date.now()));
         const recover = (cause: string, device?: string) => {
             if (!alive()) return;
-            setCameraEvent(cause);
+            event(cause);
             if (recovery >= MAX_CAMERA_REOPENS || Date.now() + 1000 >= deadline) {
                 end('failed', 'stream');
                 return;
@@ -106,27 +120,37 @@ export function useMeasurement() {
         try {
             // Give Safari time to release the old capture pipeline and paint the live panel.
             if (recovery || id) await new Promise(resolve => setTimeout(resolve, 400));
-            else await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+            // The video stays mounted; request permission directly from the user action.
             if (!alive()) return;
             const v = video.current;
             if (!v)
                 throw Error('camera');
             const chosen = await selectCamera(id, alive, s => {
                 if (alive()) {
+                    if (s && document.hidden) {
+                        release(s);
+                        end('cancelled', 'background');
+                        throw Error('cancelled');
+                    }
                     stream.current = s;
+                    v.muted = true;
+                    v.playsInline = true;
                     v.srcObject = s;
+                    if (s) event('stream-attached');
                 }
             }, async () => {
                 // Do not let a stalled play promise consume the entire session.
                 let timer: ReturnType<typeof setTimeout> | undefined;
                 try {
+                    event('video-play-requested');
                     await Promise.race([v.play(), new Promise<never>((_, reject) => {
-                        timer = setTimeout(() => reject(Error('video-play-timeout')), 8000);
+                        timer = setTimeout(() => reject(Error('video-play-timeout')), 12000);
                     })]);
                 } finally {
                     if (timer !== undefined) clearTimeout(timer);
                 }
-            });
+                if (alive()) event('video-playing');
+            }, deferTorch);
             if (!alive()) {
                 release(chosen.stream);
                 return;
@@ -135,24 +159,32 @@ export function useMeasurement() {
             setDevices(all);
             setSelected(track.getSettings().deviceId || id || all.find(d => d.label === track.label)?.deviceId || '');
             setCameraLabel(track.label);
-            setTorchStatus(status);
+            setTorchStatus(deferTorch ? null : status);
             const chosenId = track.getSettings().deviceId || id;
             track.addEventListener('ended', () => recover('track-ended', chosenId), { once: true });
             if (track.readyState === 'ended') { recover('track-ended-before-first-frame', chosenId); return; }
-            track.addEventListener('mute', () => { if (alive()) setCameraEvent('track-muted'); });
-            track.addEventListener('unmute', () => { if (alive()) setCameraEvent('track-unmuted'); });
+            track.addEventListener('mute', () => { if (alive()) event('track-muted'); });
+            track.addEventListener('unmute', () => { if (alive()) event('track-unmuted'); });
             if (!alive())
                 return;
             go('positioning');
             setReason('finger');
-            const sampler = new Sampler();
-            const gate = new AcquisitionGate();
+            let sampler = new Sampler();
+            let gate = new AcquisitionGate();
             let lastMedia = -1;
             let lastCheck = -Infinity;
             let lastFeedback = -Infinity;
             let lastFrameWall = performance.now();
             let fallbackActive = typeof v.requestVideoFrameCallback !== 'function';
+            let freshFrames = 0, firstFrameWall = 0;
+            let previewConfirmed = false;
+            let lightReady = !deferTorch;
+            let lightStarting = false;
+            let settleUntil = 0;
+            let lightTimer: ReturnType<typeof setTimeout> | undefined;
+            let lightRequest = 0;
             let resumeAttempted = false;
+            let previewStalled = false;
             let stable = 0;
             let epoch = 0;
             let request = 0;
@@ -198,6 +230,33 @@ export function useMeasurement() {
                     go('interrupted');
                 else if (phaseRef.current === 'stabilizing')
                     go('positioning');
+            };
+            lightAction.current = (withTorch: boolean) => {
+                if (!alive() || !previewConfirmed || lightReady || lightStarting) return;
+                lightStarting = true;
+                setLightStage('starting');
+                event(withTorch ? 'torch-requested-after-preview' : 'continue-without-torch');
+                const requestId = ++lightRequest;
+                // If a browser never resolves its constraint promise, release the track on recovery.
+                lightTimer = setTimeout(() => {
+                    if (alive() && requestId === lightRequest) recover('torch-constraint-timeout', chosenId);
+                }, 12000);
+                void (withTorch ? torch(track, true) : Promise.resolve<TorchStatus>('unavailable')).then(status => {
+                    if (!alive() || requestId !== lightRequest) return;
+                    clearTimeout(lightTimer);
+                    lightStarting = false;
+                    lightReady = true;
+                    settleUntil = performance.now() + 1200;
+                    lastFrameWall = performance.now();
+                    resumeAttempted = false;
+                    sampler = new Sampler();
+                    gate = new AcquisitionGate();
+                    reset('finger');
+                    setTorchStatus(status);
+                    setLightStage('ready');
+                    event('torch-stage-' + status);
+                    void v.play().catch(() => {});
+                });
             };
             const receive = (a: Analysis, job: NonNullable<typeof pending>) => {
                 if (!alive() || job.epoch !== epoch || pending?.id !== job.id)
@@ -293,6 +352,24 @@ export function useMeasurement() {
                 lastMedia = t;
                 lastFrameWall = performance.now();
                 resumeAttempted = false;
+                if (previewStalled) {
+                    previewStalled = false;
+                    freshFrames = 0;
+                    previewConfirmed = false;
+                    setReason('finger');
+                    event('frames-resumed');
+                }
+                if (freshFrames === 0) {
+                    firstFrameWall = lastFrameWall;
+                    event('first-fresh-frame');
+                }
+                freshFrames++;
+                if (!previewConfirmed && previewHasFrames(freshFrames, lastFrameWall - firstFrameWall)) {
+                    previewConfirmed = true;
+                    setPreviewReady(true);
+                    event('preview-confirmed');
+                }
+                if (!lightReady || lightStarting || lastFrameWall < settleUntil) return;
                 const g = gate.update(sample);
                 frameTimes.push(t);
                 while (frameTimes.length > 1 && frameTimes[0] < t - 2000)
@@ -368,17 +445,22 @@ export function useMeasurement() {
                     raf = requestAnimationFrame(fallback);
             };
             const watchdog = setInterval(() => {
-                if (!alive()) return;
+                if (!alive() || lightStarting || performance.now() < settleUntil) return;
                 const action = recoveryAction(performance.now() - lastFrameWall, fallbackActive, resumeAttempted);
+                if (action !== 'wait' && !previewStalled) {
+                    previewStalled = true;
+                    previewConfirmed = false;
+                    setPreviewReady(false);
+                }
                 if (action === 'fallback') {
                     fallbackActive = true;
-                    setCameraEvent('frame-callback-stalled');
+                    event('frame-callback-stalled');
                     setReason('recovering');
                     if (frameId) v.cancelVideoFrameCallback?.(frameId);
                     raf = requestAnimationFrame(fallback);
                 } else if (action === 'resume') {
                     resumeAttempted = true;
-                    setCameraEvent('video-resume');
+                    event('video-resume');
                     setReason('recovering');
                     void v.play().catch(() => {});
                 } else if (action === 'reopen') {
@@ -387,6 +469,7 @@ export function useMeasurement() {
             }, 500);
             cleanupFrame.current = () => {
                 clearInterval(watchdog);
+                clearTimeout(lightTimer);
                 if (frameId)
                     v.cancelVideoFrameCallback?.(frameId);
                 cancelAnimationFrame(raf);
@@ -402,19 +485,25 @@ export function useMeasurement() {
             if ((reason === 'busy' || reason === 'cameraerror') && recovery < MAX_CAMERA_REOPENS) {
                 recover('camera-start-' + reason, id);
             } else {
-                setCameraEvent('camera-start-' + reason);
+                event('camera-start-' + reason + ':' + (e instanceof Error ? e.message : String(e)));
                 end('failed', reason);
             }
         }
-    }, [stop, go, end]);
+    }, [stop, go, end, event]);
     useEffect(() => {
         const hidden = () => {
-            if (document.hidden && ACTIVE.includes(phaseRef.current))
+            if (ACTIVE.includes(phaseRef.current) && shouldStopForVisibility(document.hidden, phaseRef.current === 'initializing', !!stream.current)) {
+                event('document-hidden-with-camera');
                 end('cancelled', 'background');
+            } else if (document.hidden && phaseRef.current === 'initializing') {
+                event('permission-sheet-or-hidden-before-stream');
+            }
         };
         const page = () => {
-            if (ACTIVE.includes(phaseRef.current))
+            if (ACTIVE.includes(phaseRef.current)) {
+                event('pagehide');
                 end('cancelled', 'background');
+            }
         };
         document.addEventListener('visibilitychange', hidden);
         window.addEventListener('pagehide', page);
@@ -423,7 +512,7 @@ export function useMeasurement() {
             window.removeEventListener('pagehide', page);
             stop();
         };
-    }, [end, stop]);
-    return { phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, feedback, cameraLabel, cameraEvent, cameraReopens, instructions, start, cancel, home, diagnostics };
+    }, [end, stop, event]);
+    return { phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, feedback, cameraLabel, cameraEvent, cameraReopens, cameraTimeline, previewReady, lightStage, enableLight, instructions, start, cancel, home, diagnostics };
 }
 export type Measurement = ReturnType<typeof useMeasurement>;

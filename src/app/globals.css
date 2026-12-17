@@ -1372,3 +1372,5 @@ footer small {
 /* Never hide the live source while acquiring frames on iOS. */
 [hidden] { display: none !important; }
 .preview-frame video { pointer-events: none; }
+
+.preview-controls{display:grid;gap:6px;margin:10px 0 16px}.preview-controls .back{justify-content:center}.preview-controls .primary:disabled{opacity:.5}

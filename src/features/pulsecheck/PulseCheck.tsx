@@ -106,7 +106,7 @@ export default function PulseCheck() {
 
           </motion.div>
         </AnimatePresence>}
-        {diag && (isActive || m.result || m.phase === 'failed') && <Diagnostics m={m} t={t}/>}
+        {diag && (isActive || m.result || m.phase === 'failed' || m.phase === 'cancelled') && <Diagnostics m={m} t={t}/>}
       </main>
       <footer>
         <span>{t('credit')}</span>

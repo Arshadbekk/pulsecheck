@@ -14,8 +14,8 @@ export function Diagnostics({ m, t }: {
     return (<details className="diagnostics">
     <summary>{t('diagnostics')}</summary>
     <pre>
-      {JSON.stringify({ camera: m.cameraLabel, cameraEvent: m.cameraEvent, cameraReopens: m.cameraReopens, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, ...(result?.analysis || a), waveform: undefined, peaks: (result?.analysis || a)?.peaks }, null, 2)}
+      {JSON.stringify({ camera: m.cameraLabel, cameraEvent: m.cameraEvent, cameraTimeline: m.cameraTimeline.current, previewReady: m.previewReady, lightStage: m.lightStage, cameraReopens: m.cameraReopens, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, ...(result?.analysis || a), waveform: undefined, peaks: (result?.analysis || a)?.peaks }, null, 2)}
     </pre>
-    {(isActive || result || m.phase === 'failed') && <button className="secondary" onClick={() => download(new Blob([JSON.stringify({ version: APP_VERSION, camera: m.cameraLabel, cameraEvent: m.cameraEvent, cameraReopens: m.cameraReopens, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, samples: m.diagnostics.current }, null, 2)], { type: 'application/json' }), 'pulsecheck-samples.json')}>{t('export')}</button>}
+    {(isActive || result || m.phase === 'failed' || m.phase === 'cancelled') && <button className="secondary" onClick={() => download(new Blob([JSON.stringify({ version: APP_VERSION, camera: m.cameraLabel, cameraEvent: m.cameraEvent, cameraTimeline: m.cameraTimeline.current, previewReady: m.previewReady, lightStage: m.lightStage, cameraReopens: m.cameraReopens, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, samples: m.diagnostics.current }, null, 2)], { type: 'application/json' }), 'pulsecheck-samples.json')}>{t('export')}</button>}
   </details>);
 }
