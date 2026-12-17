@@ -8,6 +8,7 @@ export type Feedback = {
     clip: Sample['clip'];
     spread: number;
     motion: number;
+    deviceMoving?: boolean;
     contact: boolean;
     issue: string | null;
     stableSeconds: number;

@@ -1,5 +1,5 @@
 import type { Sample } from './engine';
-export type Issue = 'finger' | 'motion' | 'light' | 'clipped' | 'frames';
+export type Issue = 'finger' | 'motion' | 'light' | 'clipped' | 'frames' | 'exposure';
 // Conservative contact heuristic, not a medical quality score. A red channel may be saturated
 // while green/blue still carry usable pulsatile information.
 export function contactIssue(s: Sample): Issue | null {
@@ -10,7 +10,7 @@ export function contactIssue(s: Sample): Issue | null {
     if (!s.rgb.some((v, i) => v >= 12 && v <= 246 && s.clip[i] < .55))
         return 'clipped';
     // Static spatial variation is a positioning problem; motion is a temporal change.
-    if (s.motion > .13)
+    if (s.motion > .13 || s.deviceMoving === true)
         return 'motion';
     if (s.spread > .48)
         return 'finger';

@@ -1,4 +1,5 @@
 import { contactIssue } from './acquisition.ts';
+import { conflictingChannels } from './consistency.ts';
 /** Contact PPG research prototype. Times are monotonic milliseconds. No synthetic fallback. */
 export type Sample = {
     t: number;
@@ -14,6 +15,7 @@ export type Sample = {
     ];
     spread: number;
     motion: number;
+    deviceMoving?: boolean;
 };
 export type Analysis = {
     ok: boolean;
@@ -198,6 +200,7 @@ export function analyze(input: Sample[], minSeconds = 7): Analysis {
         return blank(dominant, meta);
     }
     let best: Analysis = blank('periodicity', meta);
+    const validRates: number[] = [];
     for (let c = 0; c < 3; c++) {
         const raw = s.map(v => v.rgb[c]);
         if (mean(raw) < 12 || mean(raw) > 244 || mean(s.map(v => v.clip[c])) > .35)
@@ -219,8 +222,10 @@ export function analyze(input: Sample[], minSeconds = 7): Analysis {
         const q = clamp(Math.log1p(sp.snr) / 3) * .3 + clamp(ac.correlation) * .3 + pk.consistency * .25 + clamp(1 - agree / (limit * 2)) * .15;
         const ok = sp.snr >= 1.65 && ac.correlation >= .62 && pk.consistency >= .72 && agree <= limit && tb !== null && q >= .65;
         const a: Analysis = { ...meta, ok, reason: ok ? 'good' : 'periodicity', bpm: ok ? Math.round((fb * 2 + tb! + ab) / 4) : null, channel: c, waveform: x.map(v => v / Math.max(amp, 1e-8)), peaks: pk.peaks, snr: sp.snr, correlation: ac.correlation, agreement: agree, timeBpm: tb, frequencyBpm: fb, autoBpm: ab, quality: q };
+        if (a.ok && a.bpm !== null) validRates.push(a.bpm);
         if ((a.ok && !best.ok) || (a.ok === best.ok && a.quality > best.quality))
             best = a;
     }
+    if (conflictingChannels(validRates)) return { ...best, ok: false, bpm: null, reason: 'periodicity' };
     return best;
 }

@@ -1374,3 +1374,17 @@ footer small {
 .preview-frame video { pointer-events: none; }
 
 .preview-controls{display:grid;gap:6px;margin:10px 0 16px}.preview-controls .back{justify-content:center}.preview-controls .primary:disabled{opacity:.5}
+
+/* Smart placement assistant: self-contained schematic, no external assets. */
+.placement-card { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; margin: 14px 0; background: #151216; border: 1px solid #382A30; border-radius: 14px; }
+.placement-illustration { display: block; width: 100%; max-height: 180px; background: radial-gradient(ellipse at 42% 42%, #35232B, #141216 73%); }
+.placement-body { padding: 13px 15px 15px; display: grid; gap: 5px; }
+.placement-body .micro { color: #FF7181; letter-spacing: .1em; }
+.placement-body strong { font-size: 1.03rem; color: #F5F5F5; }
+.placement-body p { margin: 0; color: #B5ADB2; line-height: 1.5; font-size: .86rem; }
+.placement-stable { border-color: #6D3B46; }
+.motion-optin { margin: 16px 0; padding: 14px; border: 1px solid #382A30; border-radius: 12px; }
+.motion-optin p { margin: 6px 0 10px; }
+.motion-status { margin: 4px 0 8px; }
+.preferred-camera { margin-bottom: 10px; }
+@media (min-width: 600px) { .placement-card { grid-template-columns: 44% 56%; align-items: center; } .placement-illustration { height: 100%; min-height: 140px; } }

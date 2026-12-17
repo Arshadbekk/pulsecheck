@@ -187,3 +187,94 @@ test('deferred torch selection does not apply constraints or probe another camer
         if (oldNavigator) Object.defineProperty(globalThis, 'navigator', oldNavigator); else delete globalThis.navigator;
     }
 });
+
+import { OpticalEpoch, ACQUISITION_WINDOW_MS } from '../src/lib/ppg/opticalEpoch.ts';
+test('large multichannel optical change starts one new epoch and pauses collection', () => {
+    const e = new OpticalEpoch();
+    assert.deepEqual(e.update(frame(0)), { blocked: false, reset: false });
+    assert.deepEqual(e.update(frame(33, { rgb: [210, 35, 12] })), { blocked: true, reset: true });
+    for (let t = 66; t <= 900; t += 33) {
+        const x = e.update(frame(t, { rgb: [210, 35, 12] }));
+        assert.equal(x.reset, false);
+        if (t < 650) assert.equal(x.blocked, true);
+    }
+    assert.deepEqual(e.update(frame(1000, { rgb: [210, 35, 12] })), { blocked: false, reset: false });
+});
+test('normal synthetic optical pulse does not trigger exposure recalibration', () => {
+    const e = new OpticalEpoch();
+    for (const x of synthetic(72, { noise: 1, drift: 5, harmonic: .25 })) {
+        assert.equal(e.update(x).blocked, false);
+    }
+});
+test('a clean recent optical segment can acquire after an exposure change without reducing validation', () => {
+    const e = new OpticalEpoch();
+    const g = new AcquisitionGate();
+    const s = synthetic(72, { seconds: 20 });
+    let buffer = [];
+    let passed = false;
+    for (const x of s) {
+        const sample = x.t < 2000 ? { ...x, rgb: [x.rgb[0] * .75, x.rgb[1] * 1.5, x.rgb[2] * 1.6] } : x;
+        const o = e.update(sample);
+        if (o.reset) buffer = [];
+        if (o.blocked) continue;
+        const a = g.update(sample);
+        if (a.reset) buffer = [];
+        if (!a.accepted) continue;
+        buffer.push(sample);
+        const data = buffer.filter(v => v.t >= sample.t - ACQUISITION_WINDOW_MS);
+        if (data.length >= 50 && sample.t - data[0].t >= 7000 && analyze(data).ok) passed = true;
+    }
+    assert.equal(passed, true);
+});
+
+import { MotionVeto } from '../src/lib/ppg/deviceMotion.ts';
+import { ratesAgree, conflictingChannels } from '../src/lib/ppg/consistency.ts';
+import { placementState } from '../src/features/measurement/placement.ts';
+test('motion veto never treats absent or stale sensor events as evidence', () => {
+    const sensor = new MotionVeto();
+    assert.equal(sensor.read(0), undefined);
+    assert.equal(sensor.update(0, [null, null, null], [undefined, null, null]), false);
+    assert.equal(sensor.read(0), undefined);
+    assert.equal(sensor.update(10, [0, 0, 0], [null, null, null]), true);
+    assert.equal(sensor.read(20), false);
+    assert.equal(sensor.read(511), undefined);
+});
+test('large rotation/acceleration vetoes only the recent moving interval', () => {
+    const sensor = new MotionVeto();
+    sensor.update(0, [2, 0, 0], [0, 0, 0]);
+    assert.equal(sensor.read(50), true);
+    sensor.update(100, [0, 0, 0], [0, 0, 45]);
+    sensor.update(200, [0, 0, 0], [0, 0, 0]);
+    assert.equal(sensor.read(300), true);
+    assert.equal(sensor.read(350), false);
+});
+test('device movement prevents measurement credit even if camera looks stable', () => {
+    const gate = new AcquisitionGate();
+    gate.update(frame(0));
+    const result = gate.update(frame(33, { deviceMoving: true }));
+    assert.equal(result.issue, 'motion');
+    assert.equal(result.creditMs, 0);
+    assert.equal(result.accepted, false);
+    assert.equal(analyze(synthetic(72).map(s => ({ ...s, deviceMoving: true })), 30).ok, false);
+});
+test('missing sensor permissions do not prevent optical-only results', () => {
+    assert.equal(analyze(synthetic(72), 30).ok, true);
+});
+test('cross-channel disagreement is rejected rather than averaging contradictory rates', () => {
+    const red = synthetic(72), green = synthetic(110);
+    const samples = red.map((s, i) => ({ ...s, rgb: [s.rgb[0], green[i].rgb[1], s.rgb[2]] }));
+    const result = analyze(samples, 30);
+    assert.equal(result.ok, false);
+    assert.equal(result.bpm, null);
+    assert.equal(conflictingChannels([68, 70]), false);
+    assert.equal(conflictingChannels([68, 105]), true);
+    assert.equal(ratesAgree(68, 71), true);
+    assert.equal(ratesAgree(68, 110), false);
+});
+test('placement guide does not label contact as a confirmed pulse', () => {
+    assert.equal(placementState({ reason: 'collecting', contact: true, stableSeconds: 3, locked: false }), 'contact');
+    assert.equal(placementState({ reason: 'periodicity', contact: true, stableSeconds: 3, locked: false }), 'gentle');
+    assert.equal(placementState({ reason: 'motion', contact: false, locked: false }), 'still');
+    assert.equal(placementState({ reason: 'good', contact: true, locked: true }), 'locked');
+    assert.equal(placementState({ reason: 'good', contact: false, locked: true }), 'cover');
+});

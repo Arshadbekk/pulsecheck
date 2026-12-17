@@ -19,7 +19,9 @@ Everything runs locally in the browser. There is no account, database or measure
 ## What it does
 
 - Selects a rear camera and requests torch activation where the browser supports it.
-- Uses a live optical preview and positioning guidance to help the user acquire a usable signal.
+- Uses a live optical preview and illustrated, adaptive placement guidance to help the user acquire a usable signal.
+- Optionally uses accelerometer and gyroscope readings to veto recent movement; camera-only measurement remains available.
+- Rejects contradictory estimates from independently valid RGB channels and checks successive acquisition windows for agreement.
 - Starts collection after stable periodicity is detected, pauses on brief interruptions and reacquires on sustained signal loss.
 - Estimates BPM using spectral analysis, autocorrelation and adaptive peak detection; rejects unreliable windows instead of generating fallback numbers.
 - Shows a processed optical waveform and creates a local 1080 × 1920 share card. Optional local history, English/Malayalam UI and PWA shell caching are included.
@@ -31,6 +33,7 @@ flowchart LR
     A[Rear camera + torch] --> B[32 × 32 center ROI]
     B --> C[RGB, clipping, motion]
     C --> D{Contact gate}
+    M[Optional inertial motion] --> D
     D -- adjust / retry --> C
     D -- accepted samples --> E[Timestamp resampling]
     E --> F[Baseline removal + filtering]
@@ -174,3 +177,22 @@ An experiment by [@arshadbekk](https://www.instagram.com/arshadbekk/). Built for
 ### iPhone camera troubleshooting (v1.4.2)
 
 On iOS, PulseCheck opens a rear camera with minimal constraints and waits for advancing preview frames. Tap **Enable flashlight and measure** only after the preview is moving. The app does not start PPG analysis during this preview stage. A permission sheet alone no longer cancels an unacquired stream; acquired streams are still stopped on backgrounding. If the preview freezes, open `/camera-test.html` on the same deployed domain to isolate camera and torch behaviour, and export the event log. Use `/?diagnostics=1` to export a session event timeline, including cancelled sessions. These changes are not verified on a physical iPhone.
+
+### Optical acquisition (v1.4.3)
+
+Large multichannel brightness transitions now invalidate the current optical epoch. The engine waits for exposure to settle, then evaluates a recent eight-second acquisition window. The final 30-second validation and estimator thresholds are unchanged.
+
+To replay a private diagnostic export locally, run `npm run diagnostics:replay -- path/to/export.json`. This checks acquisition only, not clinical accuracy or full browser behaviour. Do not commit personal diagnostic exports.
+
+### Guided placement and motion assistance (v1.4.4)
+
+- The rear camera and flashlight remain the only optical pulse measurement system. There is no face scan or alternative simulated BPM.
+- The onboarding illustration is schematic; use the live preview to identify the active physical lens. An explicitly labelled main wide-angle camera can be selected with a separate action, rather than automatically restarting a working iOS capture.
+- The assistant distinguishes stable-looking contact from independently confirmed periodicity. Camera intensity cannot directly determine finger pressure or exact coverage.
+- Optional motion permission is requested by a user action before the camera starts. Only recent linear acceleration or rotation data can veto frames. Missing, denied, or stale data leaves the optical pipeline working. Only the boolean movement flag is included in opt-in diagnostic exports. No raw motion vectors are retained.
+- The engineering defaults for movement are 1.8 m/s² excluding gravity and 35°/s, with a 250 ms veto hold and 500 ms freshness limit. These are uncalibrated prototype thresholds.
+- Independently valid RGB estimates must agree within max(6 BPM, 10% of the lower rate). Two consecutive acquisition windows must also agree. This can reject more readings; it does not establish improved clinical accuracy. Final collection remains 30 seconds.
+
+References: [Prospective smartphone PPG validation](https://doi.org/10.1038/s43856-022-00102-x), [DeviceMotionEvent](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent), [Device motion permission](https://developer.mozilla.org/en-US/docs/Web/API/DeviceMotionEvent/requestPermission_static).
+
+For real-device evaluation, compare simultaneous readings with a suitable reference monitor across repeated sessions, record unsuccessful attempts and time to lock, and report error and coverage separately. Do not commit personal exports.

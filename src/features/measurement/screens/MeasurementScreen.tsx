@@ -6,7 +6,9 @@ import type { Key } from '@/lib/i18n';
 import type { Measurement } from '../useMeasurement';
 import { Optical } from '@/components/OpticalRing';
 import { Wave } from '@/components/Waveform';
-import { PhoneArt } from '@/components/PhoneArt';
+import { PlacementGuide } from '../PlacementGuide';
+import { placementState } from '../placement';
+import { cameraRank } from '@/lib/camera';
 import { getGuidance } from '../guidance';
 import { APP_VERSION } from '@/lib/version';
 export function MeasurementScreen({ t, m }: {
@@ -18,7 +20,8 @@ export function MeasurementScreen({ t, m }: {
     const { status, hint } = getGuidance(m, t);
     const locked = m.phase === 'measuring' && a?.ok === true && m.reason === 'good' && m.feedback?.contact === true;
     const checkingPreview = m.lightStage !== 'ready';
-    const isSearching = m.phase !== 'measuring' || !locked;
+    const placement = placementState({ issue: m.feedback?.issue, contact: m.feedback?.contact, stableSeconds: m.feedback?.stableSeconds, reason: m.reason, locked });
+    const preferred = m.devices.find(d => cameraRank(d.label) === 100 && d.deviceId !== m.selected);
     return (<section className="focus measuring">
 
     <div className="measurement-top">
@@ -62,17 +65,9 @@ export function MeasurementScreen({ t, m }: {
       <button className="primary full" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(true)}>{t(m.lightStage === 'starting' ? 'flashStarting' : 'enableFlash')}</button>
       <button className="back" disabled={!m.previewReady || m.lightStage === 'starting'} onClick={() => m.enableLight(false)}>{t('skipFlash')}</button>
     </div>}
-    {isSearching && !checkingPreview && m.phase !== 'initializing' && <details className="placement-help">
-      <summary>{t('guideTitle')}</summary>
-      <PhoneArt />
-      <p>{t('positioningHelp')}</p>
-      <ul className="guide-list">
-        <li>{t('guideFinger')}</li>
-        <li>{t('guideAdjust')}</li>
-        <li>{t('guideMotion')}</li>
-        <li>{t('guidePressure')}</li>
-      </ul>
-    </details>}
+    {!checkingPreview && m.phase !== 'initializing' && <PlacementGuide t={t} state={placement}/>}
+    {!checkingPreview && <div className="motion-status fine">{t(m.motionState === 'active' ? 'motionActive' : m.motionState === 'waiting' ? 'motionWaiting' : 'motionOpticalOnly')}</div>}
+    {!checkingPreview && preferred && m.phase !== 'measuring' && <button className="secondary full preferred-camera" onClick={() => void m.start(preferred.deviceId)}>{t('placeMainCamera')}</button>}
 
     <Optical progress={m.elapsed / 30} active={locked}>
       <div className="ring-content">

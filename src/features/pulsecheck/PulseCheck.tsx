@@ -93,7 +93,7 @@ export default function PulseCheck() {
 
             {m.phase === 'idle' && view === 'home' && <HomeScreen t={t} qr={qr} begin={begin} explore={() => navigate('science')}/>}
 
-            {m.phase === 'instructions' && <InstructionsScreen t={t} onBack={onBack} onStart={() => void m.start()}/>}
+            {m.phase === 'instructions' && <InstructionsScreen t={t} onBack={onBack} onStart={() => void m.start()} motionState={m.motionState} onMotion={() => void m.enableMotion()}/>}
 
 
             {m.phase === 'completed' && m.result && <ResultScreen t={t} lang={lang} result={m.result} begin={begin} save={() => history.save(m.result)} saved={history.saved} error={history.error} setError={history.setError}/>}

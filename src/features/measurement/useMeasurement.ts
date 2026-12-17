@@ -2,14 +2,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { selectCamera, release, cameraError, torch, isAppleMobile, mobilePlatform, type TorchStatus } from '../../lib/camera';
 import { recoveryAction, MAX_CAMERA_REOPENS, shouldStopForVisibility, previewHasFrames } from '../../lib/cameraRecovery';
+import { MotionVeto, requestMotionAccess, type MotionState } from '../../lib/ppg/deviceMotion';
+import { ratesAgree } from '../../lib/ppg/consistency';
 import { Sampler } from '../../lib/ppg/sampler';
-import { AcquisitionGate } from '../../lib/ppg/acquisition';
+import { AcquisitionGate, type Issue } from '../../lib/ppg/acquisition';
+import { OpticalEpoch, ACQUISITION_WINDOW_MS } from '../../lib/ppg/opticalEpoch';
 import { analyze, type Analysis, type Sample } from '../../lib/ppg/engine';
 import { transition, type Phase } from './state';
 import type { Result, Feedback } from './types';
 import { active as ACTIVE } from './state';
 const SESSION_MS = 100000;
 export function useMeasurement() {
+    const [motionState, setMotionState] = useState<MotionState>('off');
+    const motionPermission = useRef(false);
+    const cleanupMotion = useRef<() => void>(() => {});
     const [phase, setPhase] = useState<Phase>('idle');
     const [reason, setReason] = useState('finger');
     const [analysis, setAnalysis] = useState<Analysis | null>(null);
@@ -48,6 +54,8 @@ export function useMeasurement() {
     }, []);
     const stop = useCallback(() => {
         generation.current++;
+        cleanupMotion.current();
+        cleanupMotion.current = () => {};
         lightAction.current = () => {};
         cleanupFrame.current();
         cleanupFrame.current = () => {
@@ -80,6 +88,14 @@ export function useMeasurement() {
         diagnostics.current = [];
         go('instructions');
     }, [stop, go]);
+    const enableMotion = useCallback(async () => {
+        const gen = generation.current;
+        setMotionState('waiting');
+        const permission = await requestMotionAccess();
+        if (generation.current !== gen) return;
+        motionPermission.current = permission === 'granted';
+        setMotionState(permission === 'granted' ? 'waiting' : permission);
+    }, []);
     const home = useCallback(() => {
         if (ACTIVE.includes(phaseRef.current))
             cancel();
@@ -103,6 +119,17 @@ export function useMeasurement() {
         setReason(recovery ? 'recovering' : 'finger');
         setCameraReopens(recovery);
         if (!recovery) { setCameraEvent(''); cameraTimeline.current = []; diagnostics.current = []; }
+        const motionVeto = new MotionVeto();
+        if (motionPermission.current) {
+            setMotionState('waiting');
+            const listen = (e: DeviceMotionEvent) => {
+                if (!alive()) return;
+                const a = e.acceleration, r = e.rotationRate;
+                motionVeto.update(performance.now(), [a?.x, a?.y, a?.z], [r?.alpha, r?.beta, r?.gamma]);
+            };
+            window.addEventListener('devicemotion', listen);
+            cleanupMotion.current = () => window.removeEventListener('devicemotion', listen);
+        } else { setMotionState(old => old === 'denied' || old === 'unavailable' ? old : 'off'); }
         event('requesting-camera');
         timeout.current = setTimeout(() => {
             if (alive())
@@ -171,6 +198,7 @@ export function useMeasurement() {
             setReason('finger');
             let sampler = new Sampler();
             let gate = new AcquisitionGate();
+            let opticalEpoch = new OpticalEpoch();
             let lastMedia = -1;
             let lastCheck = -Infinity;
             let lastFeedback = -Infinity;
@@ -186,6 +214,7 @@ export function useMeasurement() {
             let resumeAttempted = false;
             let previewStalled = false;
             let stable = 0;
+            let lastStableBpm: number | null = null;
             let epoch = 0;
             let request = 0;
             let frameId = 0;
@@ -216,6 +245,7 @@ export function useMeasurement() {
                 pending = null;
                 lastCheck = -Infinity;
                 stable = 0;
+                lastStableBpm = null;
                 poor = 0;
                 qualityOkay = false;
                 acceptedMs = 0;
@@ -251,6 +281,7 @@ export function useMeasurement() {
                     resumeAttempted = false;
                     sampler = new Sampler();
                     gate = new AcquisitionGate();
+                    opticalEpoch = new OpticalEpoch();
                     reset('finger');
                     setTorchStatus(status);
                     setLightStage('ready');
@@ -264,8 +295,9 @@ export function useMeasurement() {
                 pending = null;
                 setAnalysis(a);
                 if (phaseRef.current === 'positioning' || phaseRef.current === 'stabilizing') {
-                    if (a.ok) {
-                        stable++;
+                    if (a.ok && a.bpm !== null) {
+                        stable = lastStableBpm !== null && ratesAgree(lastStableBpm, a.bpm) ? stable + 1 : 1;
+                        lastStableBpm = a.bpm;
                         go('stabilizing');
                         setReason('stabilizing');
                         if (stable >= 2) {
@@ -278,6 +310,7 @@ export function useMeasurement() {
                     }
                     else {
                         stable = 0;
+                        lastStableBpm = null;
                         go('positioning');
                         setReason(a.reason);
                     }
@@ -370,7 +403,18 @@ export function useMeasurement() {
                     event('preview-confirmed');
                 }
                 if (!lightReady || lightStarting || lastFrameWall < settleUntil) return;
-                const g = gate.update(sample);
+                const moving = motionVeto.read(lastFrameWall);
+                if (motionPermission.current) {
+                    if (moving !== undefined) sample = { ...sample, deviceMoving: moving };
+                }
+                const optical = opticalEpoch.update(sample);
+                if (optical.reset) {
+                    gate = new AcquisitionGate();
+                    reset('exposure');
+                }
+                const g = optical.blocked
+                    ? { accepted: false, reset: false, creditMs: 0, issue: 'exposure' as Issue }
+                    : gate.update(sample);
                 frameTimes.push(t);
                 while (frameTimes.length > 1 && frameTimes[0] < t - 2000)
                     frameTimes.shift();
@@ -411,7 +455,8 @@ export function useMeasurement() {
                     else if (positionMs >= 700 && positionMs < 7000)
                         setReason('collecting');
                     if (!pending && t - lastCheck >= 1000 && samples.current.length >= 50) {
-                        const data = samples.current.filter(x => x.t >= t - 10000);
+                        const windowMs = phaseRef.current === 'measuring' ? 10000 : ACQUISITION_WINDOW_MS;
+                        const data = samples.current.filter(x => x.t >= t - windowMs);
                         if (data.length > 1 && data.at(-1)!.t - data[0].t >= 7000) {
                             lastCheck = t;
                             check(data, false);
@@ -420,13 +465,14 @@ export function useMeasurement() {
                 }
                 if (t - lastFeedback >= 250 || lastFeedback === -Infinity) {
                     lastFeedback = t;
+                    if (motionPermission.current) setMotionState(moving === undefined ? 'waiting' : 'active');
                     const fps = frameTimes.length > 1 ? (frameTimes.length - 1) * 1000 / (frameTimes.at(-1)! - frameTimes[0]) : 0;
                     const recent = samples.current.filter(x => x.t >= t - 4000);
                     const channel = [1, 0, 2].find(c => sample.clip[c] < .55 && sample.rgb[c] >= 12 && sample.rgb[c] <= 246) ?? 0;
                     const raw = g.accepted ? recent.map(x => x.rgb[channel]) : [];
                     const mean = raw.reduce((sum, x) => sum + x, 0) / Math.max(1, raw.length);
                     const trace = raw.map(x => x - mean);
-                    setFeedback({ rgb: sample.rgb, clip: sample.clip, spread: sample.spread, motion: sample.motion, contact: g.accepted, issue: g.issue, stableSeconds: stableRunMs / 1000, fps, retries, acceptedSeconds: acceptedMs / 1000, trace });
+                    setFeedback({ rgb: sample.rgb, clip: sample.clip, spread: sample.spread, motion: sample.motion, deviceMoving: sample.deviceMoving, contact: g.accepted, issue: g.issue, stableSeconds: stableRunMs / 1000, fps, retries, acceptedSeconds: acceptedMs / 1000, trace });
 
                 }
             };
@@ -513,6 +559,6 @@ export function useMeasurement() {
             stop();
         };
     }, [end, stop, event]);
-    return { phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, feedback, cameraLabel, cameraEvent, cameraReopens, cameraTimeline, previewReady, lightStage, enableLight, instructions, start, cancel, home, diagnostics };
+    return { motionState, enableMotion, phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, feedback, cameraLabel, cameraEvent, cameraReopens, cameraTimeline, previewReady, lightStage, enableLight, instructions, start, cancel, home, diagnostics };
 }
 export type Measurement = ReturnType<typeof useMeasurement>;
