@@ -51,12 +51,15 @@ export function release(stream: MediaStream | null) {
     if (!stream)
         return;
     for (const t of stream.getTracks()) {
-        if (t.kind === 'video')
-            void torch(t, false);
+        // Stopping the capture track releases the camera and torch. Do not race
+        // asynchronous torch constraints against opening the next stream.
         t.stop();
     }
 }
 // Probe at most two alternative rear cameras; never hold two streams open together.
+export function retainInitialCamera(label: string, status: TorchStatus, platform: string) {
+    return /iPhone|iPad|iPod|MacIntel.*touch/i.test(platform) && cameraRank(label) > 0 && status !== 'unavailable';
+}
 export async function selectCamera(id: string | undefined, alive: () => boolean, onStream: (s: MediaStream | null) => void, prepare: (s: MediaStream) => Promise<void> = async () => {
 }) {
     let s: MediaStream | null = null;
@@ -100,7 +103,8 @@ export async function selectCamera(id: string | undefined, alive: () => boolean,
         }
         if (!alive())
             throw Error('cancelled');
-        if (id)
+        const platform = (navigator.userAgent || '') + (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '') ? ' MacIntel touch' : '');
+        if (id || retainInitialCamera(chosen.track.label, chosen.status, platform))
             return { ...chosen, devices };
         const original = chosen.track.getSettings().deviceId || devices.find(d => d.label === chosen.track.label)?.deviceId;
         const rank = cameraRank(chosen.track.label);
@@ -110,6 +114,8 @@ export async function selectCamera(id: string | undefined, alive: () => boolean,
         close();
         for (const d of better) {
             try {
+                await new Promise(resolve => setTimeout(resolve, 350));
+                if (!alive()) throw Error('cancelled');
                 chosen = await acquire(d.deviceId);
                 if (chosen.status !== 'unavailable')
                     return { ...chosen, devices };
@@ -121,6 +127,8 @@ export async function selectCamera(id: string | undefined, alive: () => boolean,
                     throw Error('cancelled');
             }
         }
+        await new Promise(resolve => setTimeout(resolve, 350));
+        if (!alive()) throw Error('cancelled');
         chosen = await acquire(original);
         return { ...chosen, devices };
     }

@@ -129,3 +129,24 @@ test('auto camera closes original before opening preferred wide', async () => {
             delete globalThis.navigator;
     }
 });
+
+import { recoveryAction, MAX_CAMERA_REOPENS } from '../src/lib/cameraRecovery.ts';
+import { retainInitialCamera } from '../src/lib/camera.ts';
+test('camera watchdog tolerates brief startup stalls', () => {
+    assert.equal(recoveryAction(1000, false, false), 'wait');
+    assert.equal(recoveryAction(1500, false, false), 'fallback');
+    assert.equal(recoveryAction(2500, true, false), 'wait');
+});
+test('stalled video is resumed before reopening', () => {
+    assert.equal(recoveryAction(3500, true, false), 'resume');
+    assert.equal(recoveryAction(5000, true, true), 'wait');
+    assert.equal(recoveryAction(8000, true, true), 'reopen');
+    assert.equal(MAX_CAMERA_REOPENS, 2);
+});
+test('iOS keeps an initial rear camera with usable torch control', () => {
+    assert.equal(retainInitialCamera('Back Triple Camera', 'on', 'iPhone'), true);
+    assert.equal(retainInitialCamera('Back Triple Camera', 'requested', 'MacIntel touch'), true);
+    assert.equal(retainInitialCamera('Back Triple Camera', 'unavailable', 'iPhone'), false);
+    assert.equal(retainInitialCamera('Front Camera', 'on', 'iPhone'), false);
+    assert.equal(retainInitialCamera('Back Triple Camera', 'on', 'Android'), false);
+});

@@ -669,15 +669,7 @@ main {
   margin-top: 12px;
 }
 
-.camera-source {
-  position: fixed;
-  left: -100px;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  opacity: .01;
-  pointer-events: none;
-}
+
 
 .result {
   text-align: center;
@@ -1218,7 +1210,7 @@ footer small {
   border: 1px solid var(--border);
 }
 
-.preview-frame canvas {
+.preview-frame video {
   width: 100%;
   height: 100%;
   display: block;
@@ -1376,3 +1368,7 @@ footer small {
     height: 72px;
   }
 }
+
+/* Never hide the live source while acquiring frames on iOS. */
+[hidden] { display: none !important; }
+.preview-frame video { pointer-events: none; }

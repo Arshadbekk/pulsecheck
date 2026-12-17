@@ -20,7 +20,7 @@ export function MeasurementScreen({ t, m }: {
     return (<section className="focus measuring">
 
     <div className="measurement-top">
-      <span className="eyebrow"><span className="dot"/> LIVE / PPG</span>
+      <span className="eyebrow"><span className="dot"/> LIVE / PPG · 1.4.1</span>
       <button className="back" onClick={m.cancel}>{t('cancel')}</button>
     </div>
 
@@ -29,15 +29,15 @@ export function MeasurementScreen({ t, m }: {
     <div className="live-coach" role="status" aria-live="polite">
       <div className="coach-status">
         <span className={locked ? 'coach-indicator ready' : 'coach-indicator'}/>
-        <strong>{m.phase === 'initializing' ? t('initializing') : status}</strong>
+        <strong>{m.phase === 'initializing' && m.reason !== 'recovering' ? t('initializing') : status}</strong>
       </div>
-      <p>{m.phase === 'initializing' ? t('cameraHelp') : hint}</p>
+      <p>{m.phase === 'initializing' && m.reason !== 'recovering' ? t('cameraHelp') : hint}</p>
     </div>
 
     <div className="acquisition-panel">
 
       <div className="preview-frame">
-        <canvas ref={m.preview} width={96} height={96} aria-label={t('previewLabel')}/>
+        <video ref={m.video} muted playsInline autoPlay aria-label={t('previewLabel')}/>
         <div className="preview-target" aria-hidden="true"/>
         {!m.feedback && <span className="preview-empty">{t('previewEmpty')}</span>}
       </div>

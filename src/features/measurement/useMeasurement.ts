@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { selectCamera, release, cameraError, type TorchStatus } from '../../lib/camera';
+import { recoveryAction, MAX_CAMERA_REOPENS } from '../../lib/cameraRecovery';
 import { Sampler } from '../../lib/ppg/sampler';
 import { AcquisitionGate } from '../../lib/ppg/acquisition';
 import { analyze, type Analysis, type Sample } from '../../lib/ppg/engine';
@@ -20,7 +21,8 @@ export function useMeasurement() {
     const [feedback, setFeedback] = useState<Feedback | null>(null);
     const [cameraLabel, setCameraLabel] = useState('');
     const video = useRef<HTMLVideoElement>(null);
-    const preview = useRef<HTMLCanvasElement>(null);
+    const [cameraEvent, setCameraEvent] = useState('');
+    const [cameraReopens, setCameraReopens] = useState(0);
     const stream = useRef<MediaStream | null>(null);
     const phaseRef = useRef<Phase>('idle');
     const generation = useRef(0);
@@ -49,8 +51,6 @@ export function useMeasurement() {
         stream.current = null;
         if (video.current)
             video.current.srcObject = null;
-        const canvas = preview.current;
-        canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
         samples.current = [];
     }, []);
     const end = useCallback((p: 'failed' | 'cancelled', r: string) => {
@@ -75,7 +75,7 @@ export function useMeasurement() {
             cancel();
         go('idle');
     }, [cancel, go]);
-    const start = useCallback(async (id?: string) => {
+    const start = useCallback(async function startSession(id?: string, recovery = 0, deadline = Date.now() + SESSION_MS): Promise<void> {
         stop();
         go('initializing');
         if (phaseRef.current !== 'initializing')
@@ -87,13 +87,27 @@ export function useMeasurement() {
         setFeedback(null);
         setTorchStatus(null);
         setCameraLabel('');
-        setReason('finger');
-        diagnostics.current = [];
+        setReason(recovery ? 'recovering' : 'finger');
+        setCameraReopens(recovery);
+        if (!recovery) { setCameraEvent(''); diagnostics.current = []; }
         timeout.current = setTimeout(() => {
             if (alive())
                 end('failed', 'timeout');
-        }, SESSION_MS);
+        }, Math.max(0, deadline - Date.now()));
+        const recover = (cause: string, device?: string) => {
+            if (!alive()) return;
+            setCameraEvent(cause);
+            if (recovery >= MAX_CAMERA_REOPENS || Date.now() + 1000 >= deadline) {
+                end('failed', 'stream');
+                return;
+            }
+            void startSession(device || id, recovery + 1, deadline);
+        };
         try {
+            // Give Safari time to release the old capture pipeline and paint the live panel.
+            if (recovery || id) await new Promise(resolve => setTimeout(resolve, 400));
+            else await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+            if (!alive()) return;
             const v = video.current;
             if (!v)
                 throw Error('camera');
@@ -103,7 +117,15 @@ export function useMeasurement() {
                     v.srcObject = s;
                 }
             }, async () => {
-                await v.play();
+                // Do not let a stalled play promise consume the entire session.
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                try {
+                    await Promise.race([v.play(), new Promise<never>((_, reject) => {
+                        timer = setTimeout(() => reject(Error('video-play-timeout')), 8000);
+                    })]);
+                } finally {
+                    if (timer !== undefined) clearTimeout(timer);
+                }
             });
             if (!alive()) {
                 release(chosen.stream);
@@ -114,19 +136,23 @@ export function useMeasurement() {
             setSelected(track.getSettings().deviceId || id || all.find(d => d.label === track.label)?.deviceId || '');
             setCameraLabel(track.label);
             setTorchStatus(status);
-            track.addEventListener('ended', () => {
-                if (alive())
-                    end('failed', 'stream');
-            }, { once: true });
+            const chosenId = track.getSettings().deviceId || id;
+            track.addEventListener('ended', () => recover('track-ended', chosenId), { once: true });
+            if (track.readyState === 'ended') { recover('track-ended-before-first-frame', chosenId); return; }
+            track.addEventListener('mute', () => { if (alive()) setCameraEvent('track-muted'); });
+            track.addEventListener('unmute', () => { if (alive()) setCameraEvent('track-unmuted'); });
             if (!alive())
                 return;
             go('positioning');
+            setReason('finger');
             const sampler = new Sampler();
             const gate = new AcquisitionGate();
             let lastMedia = -1;
             let lastCheck = -Infinity;
             let lastFeedback = -Infinity;
             let lastFrameWall = performance.now();
+            let fallbackActive = typeof v.requestVideoFrameCallback !== 'function';
+            let resumeAttempted = false;
             let stable = 0;
             let epoch = 0;
             let request = 0;
@@ -245,7 +271,7 @@ export function useMeasurement() {
                     receive(analyze(data, final ? 30 : 7), job);
             };
             const frame = (media: number) => {
-                if (!alive() || v.readyState < 2 || !v.videoWidth || !v.videoHeight || !Number.isFinite(media))
+                if (!alive() || v.paused || track.muted || track.readyState === 'ended' || v.readyState < 2 || !v.videoWidth || !v.videoHeight || !Number.isFinite(media))
                     return;
                 const t = media * 1000;
                 if (lastMedia >= 0 && t - lastMedia < 20 && t >= lastMedia)
@@ -254,16 +280,19 @@ export function useMeasurement() {
                     frameTimes.length = 0;
                     lastFeedback = -Infinity;
                 }
-                lastMedia = t;
-                lastFrameWall = performance.now();
+
                 let sample: Sample;
                 try {
                     sample = sampler.read(v, t);
                 }
                 catch {
-                    end('failed', 'stream');
+                    // A transient drawImage/readback failure is not a lost camera.
+                    // The watchdog will recover if frames remain unavailable.
                     return;
                 }
+                lastMedia = t;
+                lastFrameWall = performance.now();
+                resumeAttempted = false;
                 const g = gate.update(sample);
                 frameTimes.push(t);
                 while (frameTimes.length > 1 && frameTimes[0] < t - 2000)
@@ -321,15 +350,14 @@ export function useMeasurement() {
                     const mean = raw.reduce((sum, x) => sum + x, 0) / Math.max(1, raw.length);
                     const trace = raw.map(x => x - mean);
                     setFeedback({ rgb: sample.rgb, clip: sample.clip, spread: sample.spread, motion: sample.motion, contact: g.accepted, issue: g.issue, stableSeconds: stableRunMs / 1000, fps, retries, acceptedSeconds: acceptedMs / 1000, trace });
-                    if (preview.current)
-                        sampler.preview(preview.current);
+
                 }
             };
             const tick: VideoFrameRequestCallback = (_now, meta) => {
                 if (!alive())
                     return;
                 frame(meta.mediaTime);
-                if (alive())
+                if (alive() && !fallbackActive)
                     frameId = v.requestVideoFrameCallback(tick);
             };
             const fallback = () => {
@@ -340,23 +368,43 @@ export function useMeasurement() {
                     raf = requestAnimationFrame(fallback);
             };
             const watchdog = setInterval(() => {
-                if (alive() && performance.now() - lastFrameWall > 2500)
-                    end('failed', 'stream');
-            }, 1000);
+                if (!alive()) return;
+                const action = recoveryAction(performance.now() - lastFrameWall, fallbackActive, resumeAttempted);
+                if (action === 'fallback') {
+                    fallbackActive = true;
+                    setCameraEvent('frame-callback-stalled');
+                    setReason('recovering');
+                    if (frameId) v.cancelVideoFrameCallback?.(frameId);
+                    raf = requestAnimationFrame(fallback);
+                } else if (action === 'resume') {
+                    resumeAttempted = true;
+                    setCameraEvent('video-resume');
+                    setReason('recovering');
+                    void v.play().catch(() => {});
+                } else if (action === 'reopen') {
+                    recover(track.muted ? 'track-muted-timeout' : 'no-fresh-frames', chosenId);
+                }
+            }, 500);
             cleanupFrame.current = () => {
                 clearInterval(watchdog);
                 if (frameId)
                     v.cancelVideoFrameCallback?.(frameId);
                 cancelAnimationFrame(raf);
             };
-            if (typeof v.requestVideoFrameCallback === 'function')
+            if (!fallbackActive)
                 frameId = v.requestVideoFrameCallback(tick);
             else
                 raf = requestAnimationFrame(fallback);
         }
         catch (e) {
-            if (alive())
-                end('failed', cameraError(e));
+            if (!alive()) return;
+            const reason = cameraError(e);
+            if ((reason === 'busy' || reason === 'cameraerror') && recovery < MAX_CAMERA_REOPENS) {
+                recover('camera-start-' + reason, id);
+            } else {
+                setCameraEvent('camera-start-' + reason);
+                end('failed', reason);
+            }
         }
     }, [stop, go, end]);
     useEffect(() => {
@@ -376,6 +424,6 @@ export function useMeasurement() {
             stop();
         };
     }, [end, stop]);
-    return { phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, preview, feedback, cameraLabel, instructions, start, cancel, home, diagnostics };
+    return { phase, reason, analysis, elapsed, result, devices, selected, torchStatus, hasTorch: torchStatus === null ? null : torchStatus !== 'unavailable', video, feedback, cameraLabel, cameraEvent, cameraReopens, instructions, start, cancel, home, diagnostics };
 }
 export type Measurement = ReturnType<typeof useMeasurement>;

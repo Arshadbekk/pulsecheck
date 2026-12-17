@@ -64,8 +64,11 @@ export default function PulseCheck() {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }
     const isActive = active.includes(m.phase);
+    useEffect(() => {
+        if (isActive) window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [isActive]);
     const onBack = () => navigate('home');
-    // Keep the hidden source video mounted across transitions: Safari owns its stream.
+    // Keep the actual video mounted in the visible measurement panel.
     return <MotionConfig reducedMotion="user">
     <div className="shell">
       <header className="header">
@@ -82,17 +85,16 @@ export default function PulseCheck() {
           </button>
         </nav>
       </header>
-      <video ref={m.video} muted playsInline autoPlay className="camera-source" aria-hidden="true"/>
 
       <main>
-        <AnimatePresence mode="wait">
+        <div hidden={!isActive}><MeasurementScreen t={t} m={m}/></div>
+        {!isActive && <AnimatePresence mode="wait">
           <motion.div key={m.phase === 'idle' ? view : isActive ? 'active' : m.phase} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: .24 }}>
 
             {m.phase === 'idle' && view === 'home' && <HomeScreen t={t} qr={qr} begin={begin} explore={() => navigate('science')}/>}
 
             {m.phase === 'instructions' && <InstructionsScreen t={t} onBack={onBack} onStart={() => void m.start()}/>}
 
-            {isActive && <MeasurementScreen t={t} m={m}/>}
 
             {m.phase === 'completed' && m.result && <ResultScreen t={t} lang={lang} result={m.result} begin={begin} save={() => history.save(m.result)} saved={history.saved} error={history.error} setError={history.setError}/>}
 
@@ -103,7 +105,7 @@ export default function PulseCheck() {
             {m.phase === 'idle' && view === 'about' && <AboutScreen t={t} history={history.history} clear={history.clear} onBack={onBack}/>}
 
           </motion.div>
-        </AnimatePresence>
+        </AnimatePresence>}
         {diag && (isActive || m.result || m.phase === 'failed') && <Diagnostics m={m} t={t}/>}
       </main>
       <footer>

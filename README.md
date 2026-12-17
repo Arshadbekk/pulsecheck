@@ -144,9 +144,9 @@ Push the repository to GitHub, then import it into Vercel or connect it to an ex
 
 | Check | Current status |
 | --- | --- |
-| Dependency-free core tests | 29/29 passed |
-| Strict TypeScript check of PPG, camera and session controller | Passed with a minimal React declaration for the hook |
-| TS/TSX syntax and relative/alias import resolution | Checked |
+| Dependency-free core tests | 32/32 passed |
+| Strict TypeScript check of PPG, camera and session controller | Core modules checked; full application typecheck pending |
+| TS/TSX syntax and relative/alias import resolution | Syntax checked |
 | Full Next.js build, ESLint, Vitest, Playwright | Not run in the refactor environment; dependency registry unavailable |
 | Physical iPhone and Android validation | Pending |
 

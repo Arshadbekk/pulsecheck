@@ -100,3 +100,15 @@ test('flat signal cannot show a result', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Estimated pulse rate' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 });
+
+// Verify the watchdog can recover when frame callbacks are supported but do not fire.
+test('stalled video callbacks fall back to the current video timeline', async ({ page }) => {
+    await opticalMock(page);
+    await page.addInitScript(() => {
+        HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1;
+        HTMLVideoElement.prototype.cancelVideoFrameCallback = () => {};
+    });
+    await begin(page);
+    await expect(page.locator('video[aria-label]')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Estimated pulse rate' })).toBeVisible({ timeout: 55000 });
+});
