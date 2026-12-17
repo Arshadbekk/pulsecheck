@@ -1,0 +1,21 @@
+'use client';
+import type { Measurement } from './useMeasurement';
+import type { Translator } from '@/lib/i18n';
+import { download } from '@/lib/download';
+import { active } from './state';
+import { APP_VERSION } from '@/lib/version';
+export function Diagnostics({ m, t }: {
+    m: Measurement;
+    t: Translator;
+}) {
+    const result = m.result;
+    const a = m.analysis;
+    const isActive = active.includes(m.phase);
+    return (<details className="diagnostics">
+    <summary>{t('diagnostics')}</summary>
+    <pre>
+      {JSON.stringify({ camera: m.cameraLabel, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, ...(result?.analysis || a), waveform: undefined, peaks: (result?.analysis || a)?.peaks }, null, 2)}
+    </pre>
+    {(isActive || result || m.phase === 'failed') && <button className="secondary" onClick={() => download(new Blob([JSON.stringify({ version: APP_VERSION, camera: m.cameraLabel, torch: m.torchStatus, reason: m.reason, feedback: m.feedback, samples: m.diagnostics.current }, null, 2)], { type: 'application/json' }), 'pulsecheck-samples.json')}>{t('export')}</button>}
+  </details>);
+}

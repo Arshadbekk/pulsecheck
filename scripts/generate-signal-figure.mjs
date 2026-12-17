@@ -1,0 +1,10 @@
+import {writeFileSync} from 'node:fs';
+import {analyze} from '../src/lib/ppg/engine.ts';
+import {synthetic} from '../tests/fixtures.ts';
+const samples=synthetic(72,{noise:1,drift:5,harmonic:.25,jitter:true});
+const a=analyze(samples,30);if(!a.ok)throw Error('fixture rejected');
+const raw=samples.slice(-180).map(s=>s.rgb[a.channel]);const filtered=a.waveform.slice(-150);
+const path=(data,x,y,w,h)=>{const lo=Math.min(...data),hi=Math.max(...data);return data.map((v,i)=>`${i?'L':'M'}${(x+i/(data.length-1)*w).toFixed(1)} ${(y+h-(v-lo)/(hi-lo||1)*h).toFixed(1)}`).join(' ')};
+const grid=(y)=>Array.from({length:6},(_,i)=>`<path d="M${55+i*174} ${y}v110" stroke="#2d252a"/>`).join('')+Array.from({length:4},(_,i)=>`<path d="M55 ${y+i*36.66}h870" stroke="#2d252a"/>`).join('');
+writeFileSync(new URL('../docs/assets/synthetic-signal.svg', import.meta.url),`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 440" width="980" height="440" role="img" aria-label="Synthetic test signal and actual engine filtered output. Not a real measurement."><rect width="980" height="440" rx="16" fill="#0a090b"/><g font-family="Arial,Helvetica,sans-serif"><text x="55" y="40" fill="#ff5263" font-size="13" font-weight="700" letter-spacing="2">TEST FIXTURE / SYNTHETIC DATA ONLY</text><text x="55" y="75" fill="#f5f5f5" font-size="26" font-weight="700">From camera intensity to periodic signal</text><text x="925" y="40" fill="#a39ba0" font-size="13" text-anchor="end">Input 72 BPM · Engine ${a.bpm} BPM</text><text x="55" y="110" fill="#a39ba0" font-size="14">Raw ${['red','green','blue'][a.channel]} channel · final 180 fixture samples</text>${grid(124)}<path d="${path(raw,55,124,870,110)}" fill="none" stroke="#a39ba0" stroke-width="1.7"/><text x="55" y="271" fill="#a39ba0" font-size="14">Filtered optical waveform · final 150 output samples</text>${grid(285)}<path d="${path(filtered,55,285,870,110)}" fill="none" stroke="#ff5263" stroke-width="2"/><text x="55" y="422" font-size="11" fill="#a39ba0">Amplitude normalized separately for each panel. Windows differ because of resampling and edge trimming.</text></g></svg>`);
+console.log('synthetic fixture result',a.bpm);

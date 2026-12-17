@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+playwright-report/
+test-results/
+
+# Local configuration and private optical-signal exports
+.vercel/
+.env*
+!.env.example
+certificates/
+pulsecheck-samples*.json
+.DS_Store
