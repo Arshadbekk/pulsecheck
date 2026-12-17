@@ -316,3 +316,42 @@ test('compact assistant reports weak and verifying pulse separately', () => {
     assert.equal(compactStatus({ ...display, reason: 'periodicity', feedback: contact }).signal.text, 'compactWeak');
     assert.equal(compactStatus({ ...display, phase: 'stabilizing', feedback: contact }).signal.text, 'compactVerifying');
 });
+
+import { SessionBudget, NO_SIGNAL_MS, MAX_SESSION_MS } from '../src/features/measurement/sessionBudget.ts';
+test('no signal expires at two minutes, not at old 100-second limit', () => {
+    const b = new SessionBudget(0);
+    assert.equal(b.expired(100_000), null);
+    assert.equal(b.expired(NO_SIGNAL_MS - 1), null);
+    assert.equal(b.expired(NO_SIGNAL_MS), 'timeout');
+});
+test('late signal lock is allowed to complete the full countdown', () => {
+    const b = new SessionBudget(0);
+    b.progress(96_300);
+    assert.equal(b.expired(100_000), null);
+    assert.equal(b.expired(126_300), null);
+});
+test('continued validated progress renews inactivity window', () => {
+    const b = new SessionBudget(0);
+    b.progress(110_000);
+    b.progress(138_000);
+    assert.equal(b.expired(220_000), null);
+});
+test('signal loss expires relative to last validated progress', () => {
+    const b = new SessionBudget(0);
+    b.progress(42_000);
+    assert.equal(b.expired(161_999), null);
+    assert.equal(b.expired(162_000), 'timeout');
+});
+test('absolute safety cap cannot be renewed by progress or recovery', () => {
+    const b = new SessionBudget(0);
+    b.progress(100_000);
+    b.progress(210_000);
+    assert.equal(b.remaining(MAX_SESSION_MS - 1), 1);
+    assert.equal(b.expired(MAX_SESSION_MS), 'safetyTimeout');
+});
+test('progress clock cannot move backwards', () => {
+    const b = new SessionBudget(1_000);
+    b.progress(40_000);
+    b.progress(30_000);
+    assert.equal(b.remaining(40_000), NO_SIGNAL_MS);
+});

@@ -11,7 +11,7 @@ import { analyze, type Analysis, type Sample } from '../../lib/ppg/engine';
 import { transition, type Phase } from './state';
 import type { Result, Feedback } from './types';
 import { active as ACTIVE } from './state';
-const SESSION_MS = 100000;
+import { SessionBudget } from './sessionBudget';
 export function useMeasurement() {
     const [motionState, setMotionState] = useState<MotionState>('off');
     const motionPermission = useRef(false);
@@ -101,7 +101,7 @@ export function useMeasurement() {
             cancel();
         go('idle');
     }, [cancel, go]);
-    const start = useCallback(async function startSession(id?: string, recovery = 0, deadline = Date.now() + SESSION_MS): Promise<void> {
+    const start = useCallback(async function startSession(id?: string, recovery = 0, budget = new SessionBudget(performance.now())): Promise<void> {
         stop();
         go('initializing');
         if (phaseRef.current !== 'initializing')
@@ -131,18 +131,31 @@ export function useMeasurement() {
             cleanupMotion.current = () => window.removeEventListener('devicemotion', listen);
         } else { setMotionState(old => old === 'denied' || old === 'unavailable' ? old : 'off'); }
         event('requesting-camera');
-        timeout.current = setTimeout(() => {
-            if (alive())
-                end('failed', 'timeout');
-        }, Math.max(0, deadline - Date.now()));
+        // Search expiry follows validated pulse progress, not raw finger contact.
+        // Keep the same budget across automatic camera recovery.
+        const checkBudget = () => {
+            if (!alive()) return;
+            const now = performance.now();
+            const limit = budget.expired(now);
+            if (limit) {
+                event('session-' + limit);
+                end('failed', limit);
+                return;
+            }
+            timeout.current = setTimeout(checkBudget, Math.min(500, budget.remaining(now)));
+        };
+        checkBudget();
+        if (!alive()) return;
         const recover = (cause: string, device?: string) => {
             if (!alive()) return;
             event(cause);
-            if (recovery >= MAX_CAMERA_REOPENS || Date.now() + 1000 >= deadline) {
+            const limit = budget.expired(performance.now());
+            if (limit) { event('session-' + limit); end('failed', limit); return; }
+            if (recovery >= MAX_CAMERA_REOPENS) {
                 end('failed', 'stream');
                 return;
             }
-            void startSession(device || id, recovery + 1, deadline);
+            void startSession(device || id, recovery + 1, budget);
         };
         try {
             // Give Safari time to release the old capture pipeline and paint the live panel.
@@ -221,6 +234,7 @@ export function useMeasurement() {
             let raf = 0;
             let retries = 0;
             let acceptedMs = 0;
+            let lastValidatedCredit = 0;
             let positionMs = 0;
             let measuringFrom = 0;
             let poor = 0;
@@ -249,6 +263,7 @@ export function useMeasurement() {
                 poor = 0;
                 qualityOkay = false;
                 acceptedMs = 0;
+                lastValidatedCredit = 0;
                 positionMs = 0;
                 stableRunMs = 0;
                 samples.current = [];
@@ -293,6 +308,8 @@ export function useMeasurement() {
                 if (!alive() || job.epoch !== epoch || pending?.id !== job.id)
                     return;
                 pending = null;
+                const limit = budget.expired(performance.now());
+                if (limit) { event('session-' + limit); end('failed', limit); return; }
                 setAnalysis(a);
                 if (phaseRef.current === 'positioning' || phaseRef.current === 'stabilizing') {
                     if (a.ok && a.bpm !== null) {
@@ -305,6 +322,8 @@ export function useMeasurement() {
                             measuringFrom = job.data.at(-1)!.t;
                             acceptedMs = 0;
                             qualityOkay = true;
+                            lastValidatedCredit = 0;
+                            budget.progress(performance.now());
                             setReason('good');
                         }
                     }
@@ -326,6 +345,10 @@ export function useMeasurement() {
                     }
                     poor = 0;
                     qualityOkay = true;
+                    if (acceptedMs > lastValidatedCredit) {
+                        lastValidatedCredit = acceptedMs;
+                        budget.progress(performance.now());
+                    }
                     setReason('good');
                     if (job.final) {
                         setResult({ analysis: a, date: new Date().toISOString() });
